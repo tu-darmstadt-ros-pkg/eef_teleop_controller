@@ -10,7 +10,7 @@
 #include <optional>
 #include <thread>
 
-#include <urdf/model.h>
+#include <urdf/model.hpp>
 
 #include <std_msgs/msg/string.hpp>
 #include <tf2_eigen/tf2_eigen.hpp>
@@ -240,20 +240,22 @@ EefTeleopController::on_configure(const rclcpp_lifecycle::State & /*previous_sta
 
     q_current_ = Eigen::VectorXd::Zero(dof_);
 
-    rt_goal_pose_pub_ = std::make_shared<RtGoalPosePub>(
-      get_node()->create_publisher<geometry_msgs::msg::PoseStamped>("~/goal_pose", 10));
-    rt_enabled_pub_ = std::make_shared<RtEnabledPub>(
-      get_node()->create_publisher<std_msgs::msg::Bool>("~/enabled", 10));
-    rt_solver_status_pub_ = std::make_shared<RtSolverStatusPub>(
-      get_node()->create_publisher<SolverStatusMsg>("~/solver_status", 10));
-    rt_solver_stats_pub_ = std::make_shared<RtSolverStatsPub>(
-      get_node()->create_publisher<SolverStatsAccMsg>("~/solver_stats", 10));
-    rt_marker_pub_ = std::make_shared<RtMarkerPub>(
-      get_node()->create_publisher<visualization_msgs::msg::MarkerArray>(
-        "~/collision_markers", 10));
+    const rclcpp::QoS qos(10);
+    rt_goal_pose_pub_ = std::make_shared<RtGoalPosePub>(get_node(), "~/goal_pose", qos);
+    rt_enabled_pub_ = std::make_shared<RtEnabledPub>(get_node(), "~/enabled", qos);
+    rt_solver_status_pub_ =
+      std::make_shared<RtSolverStatusPub>(get_node(), "~/solver_status", qos);
+    rt_solver_stats_pub_ = std::make_shared<RtSolverStatsPub>(get_node(), "~/solver_stats", qos);
+    marker_pub_ = rclcpp::create_publisher<visualization_msgs::msg::MarkerArray>(
+      get_node(), "~/collision_markers", qos);
     markers_shown_ = false;
+    marker_sample_shown_ = false;
+    marker_timer_.reset();
     if (backend_->hasCollision()) {
       initCollisionMarkers();
+      // RViz renders at about 30 Hz
+      marker_timer_ = get_node()->create_wall_timer(
+        std::chrono::milliseconds(40), [this]() {publishCollisionMarkers();});
     }
 
     twist_sub_ = get_node()->create_subscription<geometry_msgs::msg::TwistStamped>(
@@ -497,10 +499,9 @@ EefTeleopController::on_activate(const rclcpp_lifecycle::State & /*previous_stat
   command_.joint_velocity = Eigen::VectorXd::Zero(dof_);
   command_.nullspace_velocity = Eigen::VectorXd::Zero(dof_);
 
-  if (rt_enabled_pub_->trylock()) {
-    rt_enabled_pub_->msg_.data = true;
-    rt_enabled_pub_->unlockAndPublish();
-  }
+  std_msgs::msg::Bool enabled;
+  enabled.data = true;
+  rt_enabled_pub_->try_publish(enabled);
   initialized_ = true;
   RCLCPP_INFO(get_node()->get_logger(), "Controller activated");
   return controller_interface::CallbackReturn::SUCCESS;
@@ -510,10 +511,9 @@ controller_interface::CallbackReturn
 EefTeleopController::on_deactivate(const rclcpp_lifecycle::State & /*previous_state*/)
 {
   initialized_ = false;
-  if (rt_enabled_pub_->trylock()) {
-    rt_enabled_pub_->msg_.data = false;
-    rt_enabled_pub_->unlockAndPublish();
-  }
+  std_msgs::msg::Bool enabled;
+  enabled.data = false;
+  rt_enabled_pub_->try_publish(enabled);
   RCLCPP_INFO(get_node()->get_logger(), "Controller deactivated");
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -638,24 +638,21 @@ EefTeleopController::update(
   solver_status_msg_.min_collision_distance = r.min_collision_distance;
   solver_status_msg_.relaxed_rows = r.relaxed_rows;
 
-  if (params_.publish_goal_pose && rt_goal_pose_pub_->trylock()) {
-    auto & msg = rt_goal_pose_pub_->msg_;
-    msg.header.frame_id = params_.base_frame;
-    msg.header.stamp = time;
-    msg.pose = tf2::toMsg(stepper_->goalPose() * tool_offset_);
-    rt_goal_pose_pub_->unlockAndPublish();
+  if (params_.publish_goal_pose && rt_goal_pose_pub_->can_publish()) {
+    goal_pose_msg_.header.frame_id = params_.base_frame;
+    goal_pose_msg_.header.stamp = time;
+    goal_pose_msg_.pose = tf2::toMsg(stepper_->goalPose() * tool_offset_);
+    rt_goal_pose_pub_->try_publish(goal_pose_msg_);
   }
 
-  if (backend_->hasCollision() && (params_.collision.publish_markers || markers_shown_)) {
-    publishCollisionMarkers(r, time);
+  if (backend_->hasCollision()) {
+    sampleCollisionMarkers(r, time);
   }
 
-  if (rt_solver_status_pub_->trylock()) {
-    rt_solver_status_pub_->msg_ = solver_status_msg_;
-    rt_solver_status_pub_->unlockAndPublish();
+  rt_solver_status_pub_->try_publish(solver_status_msg_);
+  if (stats_accumulator_.record(solver_status_msg_, time)) {
+    rt_solver_stats_pub_->try_publish(stats_accumulator_.lastWindow());
   }
-
-  stats_accumulator_.record(solver_status_msg_, time, rt_solver_stats_pub_);
   return controller_interface::return_type::OK;
 }
 
@@ -817,10 +814,17 @@ bool EefTeleopController::writeCommands(const Eigen::VectorXd & q)
 void EefTeleopController::initCollisionMarkers()
 {
   using visualization_msgs::msg::Marker;
-  backend_->collisionCapsules(marker_capsules_);
-  rt_marker_pub_->lock();
-  auto & markers = rt_marker_pub_->msg_.markers;
-  markers.assign(1 + 2 * marker_capsules_.size(), Marker());
+  std::vector<capsule_collision::FclCollisionProvider::WorldCapsule> capsules;
+  backend_->collisionCapsules(capsules);
+  const std::size_t max_pairs = backend_->maxCollisionPairs();
+  marker_sample_.set([&](MarkerSample & sample) {
+      sample = MarkerSample();
+      sample.pairs.reserve(max_pairs);
+      sample.capsules = capsules;
+    });
+
+  auto & markers = marker_msg_.markers;
+  markers.assign(1 + 2 * capsules.size(), Marker());
   for (auto & m : markers) {
     m.header.frame_id = root_frame_;
     m.pose.orientation.w = 1.0;
@@ -828,9 +832,7 @@ void EefTeleopController::initCollisionMarkers()
   markers[0].ns = "collision_pairs";
   markers[0].type = Marker::LINE_LIST;
   markers[0].scale.x = 0.005;
-  markers[0].points.reserve(2 * backend_->maxCollisionPairs());
-  markers[0].colors.reserve(2 * backend_->maxCollisionPairs());
-  for (std::size_t c = 0; c < marker_capsules_.size(); ++c) {
+  for (std::size_t c = 0; c < capsules.size(); ++c) {
     Marker & body = markers[1 + 2 * c];
     Marker & ends = markers[2 + 2 * c];
     body.ns = "capsules";
@@ -846,40 +848,72 @@ void EefTeleopController::initCollisionMarkers()
       m->color.a = 0.3f;
     }
   }
-  rt_marker_pub_->unlock();
 }
 
-void EefTeleopController::publishCollisionMarkers(
+void EefTeleopController::sampleCollisionMarkers(
   const StepResult & result, const rclcpp::Time & time)
 {
+  constexpr std::int64_t kMarkerPeriodNs = 40'000'000;
+  const bool show = params_.collision.publish_markers;
+  if (!show && !marker_sample_shown_) {
+    return;
+  }
+  const std::int64_t elapsed = time.nanoseconds() - last_marker_sample_ns_;
+  if (show && elapsed >= 0 && elapsed < kMarkerPeriodNs) {
+    return;
+  }
+  // Two captured pointers fit std::function's local storage, so try_set does not allocate
+  struct Input
+  {
+    const StepResult & result;
+    const rclcpp::Time & time;
+    bool show;
+    double safety;
+    double span;
+  } in{result, time, show, params_.collision.safety_distance,
+    params_.collision.activation_distance - params_.collision.safety_distance};
+  const bool sampled = marker_sample_.try_set([this, &in](MarkerSample & sample) {
+        sample.show = in.show;
+        sample.stamp = in.time;
+        sample.pairs.clear();
+        if (!in.show) {
+          return;
+        }
+        for (const auto & pair : in.result.collision_pairs) {
+          sample.pairs.push_back({pair.point_a, pair.point_b,
+              std::clamp((pair.distance - in.safety) / in.span, 0.0, 1.0)});
+        }
+        backend_->collisionCapsules(sample.capsules);
+      });
+  if (sampled) {
+    marker_sample_shown_ = show;
+    last_marker_sample_ns_ = time.nanoseconds();
+  }
+}
+
+void EefTeleopController::publishCollisionMarkers()
+{
   using visualization_msgs::msg::Marker;
-  // RViz renders at about 30 Hz, faster updates only load the publisher thread
-  constexpr double kMarkerPeriod = 0.04;
-  const bool hide = !params_.collision.publish_markers;
-  if (!hide && markers_shown_ && (time - last_marker_time_).seconds() < kMarkerPeriod) {
+  marker_sample_.get([this](const MarkerSample & sample) {marker_sample_copy_ = sample;});
+  const MarkerSample & sample = marker_sample_copy_;
+  if (!sample.show && !markers_shown_) {
     return;
   }
-  if (!rt_marker_pub_->trylock()) {
-    return;
-  }
-  auto & markers = rt_marker_pub_->msg_.markers;
+  auto & markers = marker_msg_.markers;
   for (auto & m : markers) {
-    m.header.stamp = time;
-    m.action = hide ? Marker::DELETE : Marker::ADD;
+    m.header.stamp = sample.stamp;
+    m.action = sample.show ? Marker::ADD : Marker::DELETE;
   }
-  if (result.collision_pairs.empty()) {
+  if (sample.pairs.empty()) {
     markers[0].action = Marker::DELETE;
   }
   markers[0].points.clear();
   markers[0].colors.clear();
-  for (const auto & pair : result.collision_pairs) {
+  for (const auto & pair : sample.pairs) {
     // Red at the safety distance, yellow at the activation distance
-    const double t = std::clamp(
-      (pair.distance - params_.collision.safety_distance) /
-      (params_.collision.activation_distance - params_.collision.safety_distance), 0.0, 1.0);
     std_msgs::msg::ColorRGBA color;
     color.r = 1.0f;
-    color.g = static_cast<float>(t);
+    color.g = static_cast<float>(pair.closeness);
     color.a = 1.0f;
     for (const Eigen::Vector3d & p : {pair.point_a, pair.point_b}) {
       markers[0].points.push_back(tf2::toMsg(p));
@@ -887,9 +921,8 @@ void EefTeleopController::publishCollisionMarkers(
     }
   }
 
-  backend_->collisionCapsules(marker_capsules_);
-  for (std::size_t c = 0; c < marker_capsules_.size(); ++c) {
-    const auto & cap = marker_capsules_[c];
+  for (std::size_t c = 0; c < sample.capsules.size(); ++c) {
+    const auto & cap = sample.capsules[c];
     const Eigen::Vector3d axis = cap.p1 - cap.p0;
     const double diameter = 2.0 * cap.radius;
     Marker & body = markers[1 + 2 * c];
@@ -904,9 +937,8 @@ void EefTeleopController::publishCollisionMarkers(
     ends.points[1] = tf2::toMsg(cap.p1);
     ends.scale.x = ends.scale.y = ends.scale.z = diameter;
   }
-  last_marker_time_ = time;
-  markers_shown_ = !hide;
-  rt_marker_pub_->unlockAndPublish();
+  marker_pub_->publish(marker_msg_);
+  markers_shown_ = sample.show;
 }
 
 MotionLimiterConfig EefTeleopController::limiterConfig() const

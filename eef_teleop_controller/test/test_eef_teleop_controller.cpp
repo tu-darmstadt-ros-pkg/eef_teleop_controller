@@ -1387,15 +1387,6 @@ TEST_F(EefTeleopControllerTest, CollisionMarkersShowTheCapsulesWithoutAllocating
         controller_->update(time, period);
       }
     };
-  // The publisher thread must have sent the last message before the next trylock() succeeds
-  auto wait_for_publisher = [&]() {
-      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-      while (!controller_->rt_marker_pub_->can_publish() &&
-        std::chrono::steady_clock::now() < deadline)
-      {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-      }
-    };
   auto allocations = [&]() {
       alloc_counter::count = 0;
       alloc_counter::counting = true;
@@ -1408,19 +1399,20 @@ TEST_F(EefTeleopControllerTest, CollisionMarkersShowTheCapsulesWithoutAllocating
   EXPECT_GT(min_distance, 0.0);
   EXPECT_LT(min_distance, 1.0) << "no active pair in ~/solver_status";
   const long without_markers = allocations();
-  const auto & markers = controller_->rt_marker_pub_->msg_.markers;
+  const auto & markers = controller_->marker_msg_.markers;
+  controller_->publishCollisionMarkers();
   EXPECT_EQ(rclcpp::Time(markers.at(0).header.stamp).nanoseconds(), 0);
 
   controller_->get_node()->set_parameter(rclcpp::Parameter("collision.publish_markers", true));
-  wait_for_publisher();
   run(5);
+  controller_->publishCollisionMarkers();
   ASSERT_TRUE(controller_->markers_shown_);
   EXPECT_FALSE(markers[0].points.empty());
-  const std::size_t num_capsules = controller_->marker_capsules_.size();
-  ASSERT_GT(num_capsules, 0u);
-  ASSERT_EQ(markers.size(), 1 + 2 * num_capsules);
-  for (std::size_t c = 0; c < num_capsules; ++c) {
-    const auto & cap = controller_->marker_capsules_[c];
+  const auto & capsules = controller_->marker_sample_copy_.capsules;
+  ASSERT_GT(capsules.size(), 0u);
+  ASSERT_EQ(markers.size(), 1 + 2 * capsules.size());
+  for (std::size_t c = 0; c < capsules.size(); ++c) {
+    const auto & cap = capsules[c];
     const auto & body = markers[1 + 2 * c];
     EXPECT_EQ(body.action, visualization_msgs::msg::Marker::ADD);
     EXPECT_NEAR(body.scale.z, (cap.p1 - cap.p0).norm(), 1e-9);
@@ -1431,14 +1423,24 @@ TEST_F(EefTeleopControllerTest, CollisionMarkersShowTheCapsulesWithoutAllocating
   EXPECT_LE(allocations(), without_markers);
 
   controller_->get_node()->set_parameter(rclcpp::Parameter("collision.publish_markers", false));
-  wait_for_publisher();
   {
-    // A lost trylock() keeps the hide request for the next cycle
-    std::lock_guard<std::mutex> held(controller_->rt_marker_pub_->msg_mutex_);
+    // A sample lost to the timer holding the box keeps the hide request for the next cycle
+    std::promise<void> locked;
+    std::promise<void> release;
+    std::thread timer([&]() {
+        std::lock_guard held(controller_->marker_sample_.get_mutex());
+        locked.set_value();
+        release.get_future().wait();
+      });
+    locked.get_future().wait();
     run(1);
+    release.set_value();
+    timer.join();
   }
-  EXPECT_TRUE(controller_->markers_shown_) << "hidden without publishing the delete";
+  controller_->publishCollisionMarkers();
+  EXPECT_TRUE(controller_->markers_shown_) << "hidden without a sample that hides";
   run(1);
+  controller_->publishCollisionMarkers();
   EXPECT_FALSE(controller_->markers_shown_);
   EXPECT_EQ(markers[1].action, visualization_msgs::msg::Marker::DELETE);
 }
@@ -1717,9 +1719,6 @@ TEST_F(HoldModeTest, StaticTransformHoldsWithoutAging)
 TEST(StatsAccumulatorTest, TimingsReportMeanP99AndMax)
 {
   using eef_teleop_controller::StatsAccumulator;
-  auto node = std::make_shared<rclcpp::Node>("stats_test");
-  auto pub = std::make_shared<StatsAccumulator::StatsPub>(
-    node->create_publisher<StatsAccumulator::StatsMsg>("stats", 1));
   StatsAccumulator accumulator(1.0);
   accumulator.reset(rclcpp::Time(0LL, RCL_ROS_TIME));
   // 200 cycles at 200 Hz, the last one closes the one second window
@@ -1727,11 +1726,9 @@ TEST(StatsAccumulatorTest, TimingsReportMeanP99AndMax)
   for (int i = 1; i <= 200; ++i) {
     status.step_time_us = i;
     status.qp_us = 2.0 * i;
-    accumulator.record(status, rclcpp::Time(i * 5'000'000LL, RCL_ROS_TIME), pub);
+    accumulator.record(status, rclcpp::Time(i * 5'000'000LL, RCL_ROS_TIME));
   }
-  pub->lock();
-  const auto stats = pub->msg_;
-  pub->unlock();
+  const auto stats = accumulator.lastWindow();
   EXPECT_EQ(stats.window_cycles, 200u);
   EXPECT_DOUBLE_EQ(stats.step_time_avg_us, 100.5);
   EXPECT_DOUBLE_EQ(stats.step_time_p99_us, 198.0);
@@ -1742,9 +1739,6 @@ TEST(StatsAccumulatorTest, TimingsReportMeanP99AndMax)
 TEST(StatsAccumulatorTest, CountsSolvesAndFallbacks)
 {
   using eef_teleop_controller::StatsAccumulator;
-  auto node = std::make_shared<rclcpp::Node>("stats_collision_test");
-  auto pub = std::make_shared<StatsAccumulator::StatsPub>(
-    node->create_publisher<StatsAccumulator::StatsMsg>("stats", 1));
   StatsAccumulator accumulator(1.0);
   accumulator.reset(rclcpp::Time(0LL, RCL_ROS_TIME));
   StatsAccumulator::StatusMsg status;
@@ -1752,11 +1746,9 @@ TEST(StatsAccumulatorTest, CountsSolvesAndFallbacks)
   for (int i = 1; i <= 200; ++i) {
     status.solved = i % 4 != 0;
     status.fallback = i % 2 == 1;
-    accumulator.record(status, rclcpp::Time(i * 5'000'000LL, RCL_ROS_TIME), pub);
+    accumulator.record(status, rclcpp::Time(i * 5'000'000LL, RCL_ROS_TIME));
   }
-  pub->lock();
-  const auto stats = pub->msg_;
-  pub->unlock();
+  const auto stats = accumulator.lastWindow();
   EXPECT_EQ(stats.solve_count, 150u);
   EXPECT_EQ(stats.fallback_count, 100u);
 }
@@ -1764,19 +1756,14 @@ TEST(StatsAccumulatorTest, CountsSolvesAndFallbacks)
 TEST(StatsAccumulatorTest, TimeGoingBackwardsRestartsTheWindow)
 {
   using eef_teleop_controller::StatsAccumulator;
-  auto node = std::make_shared<rclcpp::Node>("stats_backwards_test");
-  auto pub = std::make_shared<StatsAccumulator::StatsPub>(
-    node->create_publisher<StatsAccumulator::StatsMsg>("stats", 1));
   StatsAccumulator accumulator(1.0);
   accumulator.reset(rclcpp::Time(100LL * 1'000'000'000LL, RCL_ROS_TIME));
   StatsAccumulator::StatusMsg status;
   // The window restarts at the first sample and closes one second after it
   for (int i = 1; i <= 202; ++i) {
-    accumulator.record(status, rclcpp::Time(i * 5'000'000LL, RCL_ROS_TIME), pub);
+    accumulator.record(status, rclcpp::Time(i * 5'000'000LL, RCL_ROS_TIME));
   }
-  pub->lock();
-  const auto stats = pub->msg_;
-  pub->unlock();
+  const auto stats = accumulator.lastWindow();
   EXPECT_GT(stats.window_cycles, 0u) << "no window closed within one second";
 }
 

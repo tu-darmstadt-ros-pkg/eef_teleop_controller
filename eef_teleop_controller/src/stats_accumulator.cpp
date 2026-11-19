@@ -66,9 +66,7 @@ void StatsAccumulator::reset(const rclcpp::Time & now)
   window_start_ = now;
 }
 
-void StatsAccumulator::record(
-  const StatusMsg & m, const rclcpp::Time & now,
-  const std::shared_ptr<StatsPub> & pub)
+bool StatsAccumulator::record(const StatusMsg & m, const rclcpp::Time & now)
 {
   auto & s = stats_;
   // Time from another clock or time that went backwards would hold the window open
@@ -119,34 +117,34 @@ void StatsAccumulator::record(
   }
 
   double window_elapsed = (now - window_start_).seconds();
-  if (window_elapsed >= publish_interval_s_ && pub && pub->trylock()) {
-    s.header.stamp = now;
-    s.window_duration_s = window_elapsed;
-
-    s.manipulability_avg /= static_cast<double>(s.window_cycles);
-    s.goal_error_norm_avg /= static_cast<double>(s.window_cycles);
-    if (s.solve_count > 0) {
-      double n = static_cast<double>(s.solve_count);
-      s.solve_time_avg_us /= n;
-      s.error_norm_avg /= n;
-    }
-    finalizeTiming(timings_[0], s.step_time_avg_us, s.step_time_p99_us, s.step_time_max_us);
-    finalizeTiming(timings_[1], s.task_avg_us, s.task_p99_us, s.task_max_us);
-    finalizeTiming(timings_[2], s.collision_avg_us, s.collision_p99_us, s.collision_max_us);
-    finalizeTiming(timings_[3], s.torque_avg_us, s.torque_p99_us, s.torque_max_us);
-    finalizeTiming(timings_[4], s.qp_avg_us, s.qp_p99_us, s.qp_max_us);
-
-    if (s.solve_count == 0) {
-      s.solve_time_min_us = 0.0;
-      s.error_norm_min = 0.0;
-    }
-
-    pub->msg_ = s;
-    pub->unlockAndPublish();
-
-    resetWindow();
-    window_start_ = now;
+  if (window_elapsed < publish_interval_s_) {
+    return false;
   }
+  s.header.stamp = now;
+  s.window_duration_s = window_elapsed;
+
+  s.manipulability_avg /= static_cast<double>(s.window_cycles);
+  s.goal_error_norm_avg /= static_cast<double>(s.window_cycles);
+  if (s.solve_count > 0) {
+    double n = static_cast<double>(s.solve_count);
+    s.solve_time_avg_us /= n;
+    s.error_norm_avg /= n;
+  }
+  finalizeTiming(timings_[0], s.step_time_avg_us, s.step_time_p99_us, s.step_time_max_us);
+  finalizeTiming(timings_[1], s.task_avg_us, s.task_p99_us, s.task_max_us);
+  finalizeTiming(timings_[2], s.collision_avg_us, s.collision_p99_us, s.collision_max_us);
+  finalizeTiming(timings_[3], s.torque_avg_us, s.torque_p99_us, s.torque_max_us);
+  finalizeTiming(timings_[4], s.qp_avg_us, s.qp_p99_us, s.qp_max_us);
+
+  if (s.solve_count == 0) {
+    s.solve_time_min_us = 0.0;
+    s.error_norm_min = 0.0;
+  }
+
+  last_window_ = s;
+  resetWindow();
+  window_start_ = now;
+  return true;
 }
 
 }  // namespace eef_teleop_controller

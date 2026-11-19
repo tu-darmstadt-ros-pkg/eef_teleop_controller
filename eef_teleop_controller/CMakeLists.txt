@@ -72,8 +72,21 @@ target_link_libraries(eef_teleop_controller_lib PUBLIC
   eef_teleop_controller_core
   eef_teleop_controller_parameters
 )
-ament_target_dependencies(eef_teleop_controller_lib PUBLIC
-  ${THIS_PACKAGE_INCLUDE_DEPENDS}
+target_link_libraries(eef_teleop_controller_lib PUBLIC
+  controller_interface::controller_interface
+  hardware_interface::hardware_interface
+  pluginlib::pluginlib
+  rclcpp_lifecycle::rclcpp_lifecycle
+  realtime_tools::realtime_tools
+  tf2_ros::tf2_ros
+  tf2_eigen::tf2_eigen
+  tf2_geometry_msgs::tf2_geometry_msgs
+  urdf::urdf
+  ${geometry_msgs_TARGETS}
+  ${std_msgs_TARGETS}
+  ${std_srvs_TARGETS}
+  ${visualization_msgs_TARGETS}
+  ${eef_teleop_controller_msgs_TARGETS}
 )
 
 pluginlib_export_plugin_description_file(controller_interface

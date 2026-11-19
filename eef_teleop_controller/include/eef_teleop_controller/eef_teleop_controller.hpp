@@ -22,8 +22,8 @@
 #include "std_msgs/msg/float64_multi_array.hpp"
 #include "std_srvs/srv/empty.hpp"
 #include "std_srvs/srv/set_bool.hpp"
-#include "tf2_ros/buffer.h"
-#include "tf2_ros/transform_listener.h"
+#include "tf2_ros/buffer.hpp"
+#include "tf2_ros/transform_listener.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
 
 #include "eef_teleop_controller/cycle_stepper.hpp"
@@ -71,6 +71,21 @@ struct HoldSample
   SteadyTime stamp{};
 };
 
+/// Collision geometry of one cycle, drawn by the marker timer
+struct MarkerSample
+{
+  struct Pair
+  {
+    Eigen::Vector3d point_a;
+    Eigen::Vector3d point_b;
+    double closeness;  ///< 0 at the safety distance, 1 at the activation distance
+  };
+  bool show = false;
+  rclcpp::Time stamp;
+  std::vector<Pair> pairs;
+  std::vector<capsule_collision::FclCollisionProvider::WorldCapsule> capsules;
+};
+
 class EefTeleopController : public controller_interface::ControllerInterface
 {
 public:
@@ -96,7 +111,10 @@ private:
   bool writeCommands(const Eigen::VectorXd & q);
   /// Sizes the marker message at configure, so publishing only overwrites it
   void initCollisionMarkers();
-  void publishCollisionMarkers(const StepResult & result, const rclcpp::Time & time);
+  /// Hands this cycle's collision geometry to the marker timer without allocating
+  void sampleCollisionMarkers(const StepResult & result, const rclcpp::Time & time);
+  /// Timer callback outside the update thread, publishes the latest sample as markers
+  void publishCollisionMarkers();
   /// Queues the offset for the update thread, rejects poses that are not finite or not unit
   void setToolOffset(const SetToolOffsetSrv::Request & request, SetToolOffsetSrv::Response & response);
 
@@ -196,6 +214,8 @@ private:
   StepCommand command_;  ///< reused every cycle
 
   SolverStatusMsg solver_status_msg_;
+  geometry_msgs::msg::PoseStamped goal_pose_msg_;
+  visualization_msgs::msg::MarkerArray marker_msg_;
 
   static constexpr double kStatsPublishIntervalS = 1.0;
   StatsAccumulator stats_accumulator_{kStatsPublishIntervalS};
@@ -214,16 +234,19 @@ private:
   using RtEnabledPub = realtime_tools::RealtimePublisher<std_msgs::msg::Bool>;
   using RtSolverStatusPub = realtime_tools::RealtimePublisher<SolverStatusMsg>;
   using RtSolverStatsPub = realtime_tools::RealtimePublisher<SolverStatsAccMsg>;
-  using RtMarkerPub = realtime_tools::RealtimePublisher<visualization_msgs::msg::MarkerArray>;
 
   std::shared_ptr<RtGoalPosePub> rt_goal_pose_pub_;
   std::shared_ptr<RtEnabledPub> rt_enabled_pub_;
   std::shared_ptr<RtSolverStatusPub> rt_solver_status_pub_;
   std::shared_ptr<RtSolverStatsPub> rt_solver_stats_pub_;
-  std::shared_ptr<RtMarkerPub> rt_marker_pub_;
-  std::vector<capsule_collision::FclCollisionProvider::WorldCapsule> marker_capsules_;
-  rclcpp::Time last_marker_time_;
-  bool markers_shown_ = false;
+  // Lyrical's message copies allocate, so the markers are built and published outside the update
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
+  rclcpp::TimerBase::SharedPtr marker_timer_;
+  realtime_tools::RealtimeThreadSafeBox<MarkerSample> marker_sample_;
+  MarkerSample marker_sample_copy_;  ///< timer thread only
+  std::int64_t last_marker_sample_ns_ = 0;
+  bool marker_sample_shown_ = false;  ///< update thread, the show flag the timer last got
+  bool markers_shown_ = false;  ///< timer thread only
 
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
