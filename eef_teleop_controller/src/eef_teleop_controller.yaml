@@ -1,0 +1,342 @@
+eef_teleop_controller:
+  arm_joints:
+    type: string_array
+    default_value: []
+    description: "Ordered list of arm joint names in the kinematic chain (base to tip)."
+    read_only: true
+
+  chained_controller:
+    type: string
+    default_value: ""
+    description: >
+      Downstream controller to chain into. Command interfaces become
+      <chained_controller>/<joint>/position, otherwise <joint>/position.
+    read_only: true
+
+  base_frame:
+    type: string
+    default_value: "base_link"
+    description: "Base frame of the kinematic chain (URDF link name)."
+    read_only: true
+    validation:
+      not_empty<>: []
+
+  tip_frame:
+    type: string
+    default_value: "arm_end_link"
+    description: "Tip (end-effector) frame of the kinematic chain (URDF link name)."
+    read_only: true
+    validation:
+      not_empty<>: []
+
+  velocity_limits:
+    type: double_array
+    default_value: []
+    description: >
+      Joint velocity limits in rad/s (same order as arm_joints).
+      If empty, URDF velocity limits are used. A size other than that of arm_joints, or a
+      zero, negative or infinite limit, fails configure.
+    read_only: true
+
+  cmd_timeout:
+    type: double
+    default_value: 0.25
+    description: >
+      Safety timeout in seconds for ~/eef_cmd, ~/joint_cmd, ~/nullspace_cmd and the hold
+      mode transform. An older command counts as zero, so the arm brakes.
+    read_only: false
+    validation:
+      bounds<>: [0.05, 2.0]
+
+  max_tracking_error:
+    type: double
+    default_value: 0.2
+    description: >
+      The motion window is centred on the previous command, so position
+      controlled joints may lag behind without the command drifting away.
+      If any joint is further than this (rad) from its last command, the
+      controller re-anchors at rest on the measured position.
+    read_only: false
+    validation:
+      bounds<>: [0.001, 3.15]
+
+  acceleration_limits_enabled:
+    type: bool
+    default_value: true
+    description: >
+      Adds the joint acceleration limits and a stopping distance bound before the
+      position limits to the motion window. Without it the window holds only the
+      velocity and position limits.
+    read_only: true
+
+  acceleration_limits:
+    type: double_array
+    default_value: []
+    description: >
+      Joint acceleration limits in rad/s^2 (same order as arm_joints), required with
+      acceleration_limits_enabled. A size other than that of arm_joints, or a zero,
+      negative or infinite value, fails configure.
+    read_only: true
+
+  acceleration_brake_safety_factor:
+    type: double
+    default_value: 0.9
+    description: >
+      Scales the stopping distance bound v <= f sqrt(2 a d) so the joint still stops
+      when it lags its command. 1.0 stops exactly at the limit. Used with
+      acceleration_limits_enabled.
+    read_only: false
+    validation:
+      bounds<>: [0.1, 1.0]
+
+  ik:
+    exit_tolerance:
+      type: double
+      default_value: 1.0e-5
+      description: "IK convergence tolerance on the SE3 error norm of the configuration optimization."
+      read_only: false
+      validation:
+        bounds<>: [1.0e-10, 1.0e-1]
+
+    lambda_squared:
+      type: double
+      default_value: 1.0e-6
+      description: "Step regularization, and the damping factor squared of the configuration optimization."
+      read_only: false
+      validation:
+        bounds<>: [0.0, 1.0e-2]
+
+  nullspace:
+    weight:
+      type: double
+      default_value: 1.0
+      description: >
+        Weight of the ~/nullspace_cmd joint bias, projected into the task nullspace
+        so it does not move the tool.
+      read_only: false
+      validation:
+        bounds<>: [0.0, 1000.0]
+
+  collision:
+    srdf_string:
+      type: string
+      default_value: ""
+      description: >
+        SRDF XML for self-collision. If empty, the robot_description_semantic
+        parameter or topic is used.
+      read_only: true
+
+    avoidance:
+      type: bool
+      default_value: true
+      description: >
+        Active self-collision avoidance with coal distances. Limits the approach
+        speed of each close pair.
+      read_only: true
+
+    state_joints:
+      type: string_array
+      default_value: []
+      description: >
+        Non-arm joints (e.g. flippers, gripper) whose measured position the collision model
+        and the static gravity torque use. Their position state interfaces are claimed, they
+        are never commanded. A joint between base_frame and tip_frame fails configure.
+      read_only: true
+
+    safety_distance:
+      type: double
+      default_value: 0.02
+      description: >
+        Distance the arm keeps from itself (m), below activation_distance. A set that breaks
+        this fails, set both at once to move them past each other.
+      read_only: false
+      validation:
+        bounds<>: [0.0, 0.5]
+
+    activation_distance:
+      type: double
+      default_value: 0.1
+      description: "Pairs closer than this constrain the step (m)."
+      read_only: false
+      validation:
+        bounds<>: [0.0, 1.0]
+
+    approach_time:
+      type: double
+      default_value: 0.2
+      description: >
+        Time constant of the collision damper in s. A pair approaches at most at
+        (distance - safety_distance) / approach_time. Larger values slow down earlier.
+      read_only: false
+      validation:
+        bounds<>: [0.01, 5.0]
+
+    publish_markers:
+      type: bool
+      default_value: false
+      description: >
+        Publish the filter capsules and the witness lines of the active pairs on
+        ~/collision_markers. Needs collision.avoidance.
+      read_only: false
+
+    max_pairs:
+      type: int
+      default_value: 32
+      description: "Closest pairs that enter the QP per cycle."
+      read_only: true
+      validation:
+        bounds<>: [1, 256]
+
+    robot_descriptions_loading_timeout:
+      type: double
+      default_value: 5.0
+      description: "Seconds to wait for robot_description_semantic on its topic."
+      read_only: true
+
+  torque_limits:
+    default_limit:
+      type: double
+      default_value: 0.0
+      description: >
+        Static gravity torque limit in Nm for every arm joint, 0 = off.
+        torque_limits.<joint> overrides it per joint, is read only and is used only when this
+        is above 0.
+      read_only: true
+      validation:
+        bounds<>: [0.0, 10000.0]
+
+    approach_time:
+      type: double
+      default_value: 0.2
+      description: >
+        Time constant of the torque damper in s. A static torque approaches its limit at
+        most at (limit - torque) / approach_time.
+      read_only: false
+      validation:
+        bounds<>: [0.01, 5.0]
+
+  manipulability:
+    floor:
+      type: double
+      default_value: 0.0
+      description: >
+        Manipulability floor w_min of w = sqrt(det(J J^T)) at the tip, 0 = off.
+        log w approaches log w_min at most at log(w / w_min) / approach_time, so the arm
+        slows down before a singularity and slides along it.
+      read_only: false
+      validation:
+        bounds<>: [0.0, 10.0]
+
+    approach_time:
+      type: double
+      default_value: 0.2
+      description: "Time constant of the manipulability damper in s."
+      read_only: false
+      validation:
+        bounds<>: [0.01, 5.0]
+
+  optimize:
+    max_fk_calls:
+      type: int
+      default_value: 100
+      description: "Maximum FK evaluations for configuration optimization."
+      read_only: false
+      validation:
+        bounds<>: [10, 500]
+
+    step_size:
+      type: double
+      default_value: 0.3
+      description: "Nullspace step size for optimization (rad)."
+      read_only: false
+      validation:
+        bounds<>: [0.01, 1.0]
+
+    interpolation_speed:
+      type: double
+      default_value: 0.5
+      description: "Speed of the fastest joint toward the optimized configuration, as a fraction of its velocity limit."
+      read_only: false
+      validation:
+        bounds<>: [0.05, 1.0]
+
+  damping:
+    velocity:
+      type: double
+      default_value: 0.0
+      description: >
+        Pull of each step toward zero joint velocity, relative to the squared
+        twist error per cycle.
+      read_only: false
+      validation:
+        bounds<>: [0.0, 1000.0]
+
+    acceleration:
+      type: double
+      default_value: 0.0
+      description: >
+        Pull toward the constant-velocity prediction, an acceleration cost.
+      read_only: false
+      validation:
+        bounds<>: [0.0, 1000.0]
+
+  twist_limits:
+    linear_acceleration:
+      type: double
+      default_value: 0.0
+      description: >
+        Acceleration limit of the commanded tool center velocity in m/s^2, applied in the
+        base frame before the IK so that the tool keeps a straight path. 0 = off.
+      read_only: false
+      validation:
+        bounds<>: [0.0, 1000.0]
+
+    angular_acceleration:
+      type: double
+      default_value: 0.0
+      description: >
+        Acceleration limit of the commanded tool center angular velocity in rad/s^2. 0 = off.
+      read_only: false
+      validation:
+        bounds<>: [0.0, 1000.0]
+
+  smoothing_factor:
+    type: double
+    default_value: 0.0
+    description: >
+      Exponential smoothing of the joint position command, 0.0 = off, 0.99 = very heavy.
+      Ignored with acceleration_limits_enabled.
+    read_only: false
+    validation:
+      bounds<>: [0.0, 0.999]
+
+  hold_mode_world_frame:
+    type: string
+    default_value: "odom"
+    description: "Frame in which ~/hold_mode keeps the tool pose fixed."
+    read_only: true
+
+  hold_mode:
+    max_linear_speed:
+      type: double
+      default_value: 1.0
+      description: >
+        Speed limit of the held target in base_frame in m/s. A jump of
+        hold_mode_world_frame, e.g. an odometry reset, moves the target no faster.
+      read_only: false
+      validation:
+        bounds<>: [0.01, 10.0]
+
+    max_angular_speed:
+      type: double
+      default_value: 2.0
+      description: "Angular speed limit of the held target in base_frame in rad/s."
+      read_only: false
+      validation:
+        bounds<>: [0.01, 20.0]
+
+  publish_goal_pose:
+    type: bool
+    default_value: true
+    description: "Publish the tool center pose of the command on ~/goal_pose."
+    read_only: false

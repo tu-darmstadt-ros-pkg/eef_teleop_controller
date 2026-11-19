@@ -1,0 +1,53 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 50
+
+    eef_velocity_controller:
+      type: eef_teleop_controller/EefTeleopController
+
+eef_velocity_controller:
+  ros__parameters:
+    chained_controller: arm_safety_position_controller
+    arm_joints:
+      - arm_joint_1
+      - arm_joint_2
+      - arm_joint_3
+      - arm_joint_4
+      - arm_joint_5
+      - arm_joint_6
+      - arm_joint_7
+    base_frame: base_footprint_link
+    tip_frame: gripper_grasp_tip_link
+
+    velocity_limits: [1.0, 1.5, 1.5, 1.5, 2.3, 2.3, 2.3]
+    acceleration_limits_enabled: true
+    acceleration_limits: [5.28, 5.28, 5.28, 5.28, 5.28, 5.28, 5.28]
+
+    damping:
+      velocity: 0.001
+      acceleration: 0.01
+    # Straight tool paths, the joint window rarely binds below these
+    twist_limits:
+      linear_acceleration: 1.5
+      angular_acceleration: 4.0
+
+    collision:
+      avoidance: true
+      robot_descriptions_loading_timeout: 20.0
+      # Non-arm joints that move collision bodies
+      state_joints:
+        - flipper_fl_joint
+        - flipper_fr_joint
+        - flipper_bl_joint
+        - flipper_br_joint
+        - gripper_servo_joint
+
+    # Static gravity torque in Nm
+    torque_limits:
+      default_limit: 45.0
+      arm_joint_2: 19.0
+      arm_joint_6: 10.0
+
+    # Normal use stays above w = 0.046 at the grasp tip, this only acts near singularities
+    manipulability:
+      floor: 0.03

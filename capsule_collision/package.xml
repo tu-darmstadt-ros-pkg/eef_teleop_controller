@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>capsule_collision</name>
+  <version>0.1.0</version>
+  <description>Capsule approximation and distance computation for robot self-collision avoidance using Pinocchio</description>
+  <maintainer email="aljoscha.schmidt@tu-darmstadt.de">Aljoscha Schmidt</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>eigen</depend>
+  <depend>pinocchio</depend>
+  <depend>coal</depend>
+  <depend>tinyxml2</depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>halley_ik</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

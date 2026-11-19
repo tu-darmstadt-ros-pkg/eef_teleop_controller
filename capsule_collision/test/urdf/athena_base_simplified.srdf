@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<robot name="athena_base_simplified">
+  <group name="arm">
+    <chain base_link="base_link" tip_link="arm_end_link"/>
+  </group>
+
+  <disable_collisions link1="chassis_link" link2="arm_link_1" reason="Adjacent"/>
+  <disable_collisions link1="chassis_link" link2="flipper_fl_link" reason="Adjacent"/>
+  <disable_collisions link1="chassis_link" link2="flipper_fr_link" reason="Adjacent"/>
+  <disable_collisions link1="chassis_link" link2="flipper_bl_link" reason="Adjacent"/>
+  <disable_collisions link1="chassis_link" link2="flipper_br_link" reason="Adjacent"/>
+  <disable_collisions link1="arm_link_1" link2="arm_link_2" reason="Adjacent"/>
+  <disable_collisions link1="arm_link_2" link2="arm_link_3" reason="Adjacent"/>
+  <disable_collisions link1="arm_link_3" link2="arm_link_4" reason="Adjacent"/>
+  <disable_collisions link1="arm_link_4" link2="arm_link_5" reason="Adjacent"/>
+  <disable_collisions link1="arm_link_5" link2="arm_link_6" reason="Adjacent"/>
+  <disable_collisions link1="arm_link_6" link2="arm_end_link" reason="Adjacent"/>
+  <disable_collisions link1="arm_end_link" link2="gripper_servo_link" reason="Adjacent"/>
+
+  <disable_collisions link1="chassis_link" link2="arm_link_2" reason="Never"/>
+  <disable_collisions link1="arm_link_1" link2="arm_link_3" reason="Never"/>
+  <disable_collisions link1="arm_link_3" link2="arm_link_5" reason="Never"/>
+  <disable_collisions link1="arm_link_5" link2="arm_end_link" reason="Never"/>
+  <disable_collisions link1="arm_link_4" link2="arm_end_link" reason="Never"/>
+  <disable_collisions link1="arm_link_6" link2="gripper_servo_link" reason="Never"/>
+  <disable_collisions link1="flipper_fl_link" link2="flipper_fr_link" reason="Never"/>
+  <disable_collisions link1="flipper_bl_link" link2="flipper_br_link" reason="Never"/>
+  <disable_collisions link1="flipper_fl_link" link2="flipper_bl_link" reason="Never"/>
+  <disable_collisions link1="flipper_fr_link" link2="flipper_br_link" reason="Never"/>
+  <disable_collisions link1="flipper_fl_link" link2="flipper_br_link" reason="Never"/>
+  <disable_collisions link1="flipper_fr_link" link2="flipper_bl_link" reason="Never"/>
+</robot>
