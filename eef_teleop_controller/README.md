@@ -191,16 +191,16 @@ colcon build --packages-select eef_teleop_controller --cmake-args -DCMAKE_BUILD_
 taskset -c 24 ros2 run eef_teleop_controller benchmark_cycle 30000 1  # cycles, seed
 ```
 
-Mean / p99 / max in µs over 30000 cycles, seed 1, on core 24 of an AMD Ryzen 9 9950X
-(16 cores, 32 threads) with a load average of 1.3. `step` is the whole cycle.
+Mean / p99 / max in µs over 30000 cycles, seed 1, on ROS 2 Lyrical and core 24 of an AMD
+Ryzen 9 9950X (16 cores, 32 threads) with a load average of 4.6. `step` is the whole cycle.
 
 | Phase | teleop, collision on | teleop, collision off | jog, collision on | jog, collision off |
 |---|---|---|---|---|
-| step | 9.9 / 21.4 / 185 | 8.1 / 15.1 / 175 | 15.1 / 34.6 / 266 | 11.1 / 21.6 / 158 |
-| task | 0.5 / 0.6 / 3.2 | 0.5 / 0.6 / 3.6 | 0.4 / 0.4 / 3.0 | 0.4 / 0.4 / 2.9 |
-| collision | 2.0 / 10.2 / 24 | 0 / 0 / 3.1 | 3.9 / 18.0 / 27 | 0 / 0 / 0.2 |
-| torque | 1.7 / 1.8 / 5.4 | 1.7 / 1.8 / 5.1 | 1.8 / 1.8 / 5.5 | 1.7 / 1.8 / 12 |
-| qp | 4.8 / 11.5 / 173 | 4.9 / 11.9 / 172 | 8.4 / 19.9 / 243 | 8.3 / 18.8 / 155 |
+| step | 9.6 / 20.5 / 182 | 7.9 / 14.3 / 161 | 14.4 / 32.3 / 249 | 10.5 / 20.1 / 146 |
+| task | 0.5 / 0.6 / 3.1 | 0.5 / 0.6 / 3.2 | 0.4 / 0.5 / 6.7 | 0.4 / 0.4 / 2.9 |
+| collision | 1.9 / 9.6 / 20 | 0 / 0 / 0.5 | 3.6 / 16.8 / 27 | 0 / 0 / 2.1 |
+| torque | 1.8 / 2.1 / 17 | 1.8 / 2.0 / 5.2 | 1.8 / 2.2 / 5.3 | 1.7 / 1.8 / 9.5 |
+| qp | 4.6 / 10.8 / 166 | 4.8 / 11.1 / 158 | 7.9 / 18.6 / 228 | 7.7 / 17.2 / 144 |
 
 ## Build and test
 
