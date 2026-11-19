@@ -26,26 +26,22 @@ simulation can run it directly.
 5. command: the step, or the brake point clamp(q_cmd, lo, hi) if ProxQP fails
 ```
 
-The window is centred on the previous command, not on the measured state. Position
-controlled joints lag their command, and centring on the lagging measurement would
-make the commanded acceleration jump. `max_tracking_error` (default 0.2 rad) bounds
-how far the command may run ahead before the controller re-anchors. The re-anchor
-starts at rest on the measured position, a velocity from lagging or dropped readings is
-no state the collision rows checked. A joint measured beyond its position limit may only move back toward it.
+The window is centred on the previous command, not on the measured state, because
+position controlled joints lag their command and a lagging anchor would make the
+commanded acceleration jump. If the command runs more than `max_tracking_error`
+(default 0.2 rad) ahead, the controller re-anchors at rest on the measured position. A
+joint measured beyond its position limit may only move back toward it.
 
-Each cycle steps toward the goal of that cycle only, so motion the acceleration window
-or the damping withholds is dropped.
+Each cycle steps toward the goal of that cycle only. Motion that the window or the
+damping holds back is dropped, not caught up later.
 
-`twist_limits.*` ramp the commanded tool center twist in the base frame before the
-goal is built. The velocity changes along the straight line toward the new command,
-so the tool keeps a straight path and the joint window rarely binds. Without it each
-joint ramps at its own rate and a corner or a turn in place bends the tool path. On
-Athena 1.5 m/s² and 4 rad/s² keep a corner within 2 mm of the commanded path
-(`TwistShapingKeepsTheToolOnItsPath`). A twist that follows another command kind ramps
-from the arm's current twist.
+`twist_limits.*` ramp the commanded tool twist in the base frame along a straight line
+toward the new command. Without them each joint ramps at its own rate and corners bend
+the tool path. On Athena 1.5 m/s² and 4 rad/s² keep a corner within 2 mm of the path
+(`TwistShapingKeepsTheToolOnItsPath`).
 
-The brake point is zero velocity clamped into the window. At rest it is an exact
-hold. In motion it is the strongest deceleration the acceleration limit allows.
+The brake point is zero velocity clamped into the window. At rest it holds exactly. In
+motion it is the strongest deceleration the acceleration limit allows.
 
 ## The QP
 
@@ -57,66 +53,58 @@ hold. In motion it is the strongest deceleration the acceleration limit allows.
 `N` the task nullspace projector. `λ²` is `ik.lambda_squared`. A joint jog replaces the
 task term with `|q + d − (q_cmd + v_joint·dt)|²`. ProxSuite solves the QP.
 
-`~/solver_stats` reports the mean, p99 and max time per phase.
-
-The update does not allocate in this package, and callbacks hand commands over through
-`realtime_tools::RealtimeThreadSafeBox`, which the update only tries to lock. The first
-cycle of a configuration optimization runs the refinement of `halley_ik`, which allocates.
-ProxSuite allocates 3 to 14 times
-in a converged solve and about 140 times in one that runs to the iteration cap. coal
-allocates 2 times per narrowphase query.
-
 - **Damping** (`damping.*`) pulls the step toward constant velocity (`acceleration`)
   and toward rest (`velocity`). Without damping the window alone gives bang-bang motion.
 - **Nullspace bias** (`~/nullspace_cmd`) moves joints in the task nullspace only, so
   it does not pull the tool away. `nullspace.weight` scales it against the damping.
-- **Self-collision** (`collision.avoidance`): exact coal distances between all pairs the
-  SRDF allows, linearized at the last command. Capsule lower bounds, one capsule per
-  joint and one per primitive, select the pairs that need the exact query. Each pair closer than
-  `activation_distance` adds a velocity damper. The pair approaches at most at
-  `(d − safety_distance) / approach_time`. A pair inside `safety_distance` is pushed
-  out. With `acceleration_limits_enabled` each pair gets a brake row: the brake of an idle
-  cycle, which stops every joint on its own at `acceleration_brake_safety_factor`² times its
-  limit, must stop the pair before `safety_distance`. Its closing travel is convex in the
-  joint velocities, the chord over the window bounds it linearly. Pairs beyond
-  `activation_distance` count if they can reach `safety_distance` within their braking time.
-  The arm slides along obstacles instead of stopping. A flat contact has no unique
-  witness point, so each pair also keeps the last different distance gradient as a
-  second row. Without it the arm rocks between the corners of the contact. At most
-  `max_pairs` nearest pairs enter the QP.
-- **Static torque** (`torque_limits.*`): gravity torque and its derivative per chain
-  joint. The torque approaches its limit at most at `(limit − τ) / approach_time`
-  and may not grow beyond it. Only the static gravity torque is limited.
-- **Manipulability** (`manipulability.floor`): `log w` of `w = sqrt(det(J Jᵀ))` at the
-  tip approaches `log floor` at most at `log(w / floor) / approach_time`. The gradient
-  of `log w` stays informative where `w` vanishes. The arm slows down before a
-  singularity and slides along it instead of stopping. Pushed straight up into the
-  stretched-elbow singularity, Athena keeps `w` above 90% of the floor and 80% of the
-  reach (`ManipulabilityFloorHoldsOffTheSingularity`). The gradient holds for revolute
-  and prismatic joints.
+- **Self-collision** (`collision.avoidance`) uses exact coal distances between the pairs
+  the SRDF allows, linearized at the last command. Capsule lower bounds select the pairs
+  that need the exact query, and at most `max_pairs` nearest pairs enter the QP.
+  - Each pair closer than `activation_distance` approaches at most at
+    `(d − safety_distance) / approach_time`. A pair inside `safety_distance` is pushed out.
+  - With `acceleration_limits_enabled` each pair also gets a brake row: braking every joint
+    at `acceleration_brake_safety_factor`² times its limit must stop the pair before
+    `safety_distance`. The chord over the window bounds the convex braking travel linearly.
+    Pairs beyond `activation_distance` count if they can reach `safety_distance` while braking.
+  - Each pair keeps its last different gradient as a second row, so the arm slides along a
+    flat contact instead of rocking between its corners.
+- **Static torque** (`torque_limits.*`): the gravity torque of each chain joint approaches
+  its limit at most at `(limit − τ) / approach_time` and may not grow beyond it.
+- **Manipulability** (`manipulability.floor`): `log w` of `w = sqrt(det(J Jᵀ))` approaches
+  `log floor` at most at `log(w / floor) / approach_time`. The arm slows down before a
+  singularity and slides along it. Pushed straight up into the stretched-elbow singularity,
+  Athena keeps `w` above 90% of the floor and 80% of the reach
+  (`ManipulabilityFloorHoldsOffTheSingularity`).
 
 If the rows are infeasible, a retry adds slack with a quadratic penalty inside the hard
 window: one slack for the worst collision row, one for the worst brake row, one per torque
-row in fractions of its limit and one for the manipulability row. Their weights, 1e7, 1e7,
-1e5 and 1e3, make 1 mm of collision
-weigh like 1 % of a torque limit and like 0.1 of log w, so the step violates the collision
-rows least, then the torque rows, then the manipulability row, then the task.
-`~/solver_status` reports violated row groups in `relaxed_rows`. An infeasible cycle first
-runs the main QP to its iteration cap of 50, which allocates in ProxSuite, then the retry
-with a cap of 150. If the retry also hits its cap, the controller brakes.
+row in fractions of its limit and one for the manipulability row. The weights 1e7, 1e7, 1e5
+and 1e3 make 1 mm of collision weigh like 1 % of a torque limit and like 0.1 of `log w`. The
+step therefore gives up the task first, then manipulability, then torque, and collision
+last. `~/solver_status` reports the relaxed row groups in `relaxed_rows`. The main QP is
+capped at 50 iterations and the retry at 150. If the retry also hits its cap, the
+controller brakes.
+
+`~/solver_stats` reports the mean, p99 and max time per phase.
+
+The update does not allocate in this package, and callbacks hand commands over through
+`realtime_tools::RealtimeThreadSafeBox`, which the update only tries to lock. Dependencies
+do allocate. ProxSuite allocates 3 to 14 times in a converged solve and about 140 times at
+the iteration cap. coal allocates 2 times per narrowphase query. The first cycle of a
+configuration optimization runs the `halley_ik` refinement, which allocates.
 
 ## Configuration optimization
 
 Configuration optimization runs while `~/eef_cmd` messages with all six components `NaN`
-keep arriving. It stops when they stop, after `cmd_timeout`, or when another command
-arrives. It needs more than 6 joints and uses the nullspace refinement of `halley_ik`. Its interpolation toward the result runs through the
-QP like a joint jog, so the collision, torque and manipulability rows still hold.
+keep arriving, and stops on `cmd_timeout` or another command. It needs more than 6 joints
+and uses the nullspace refinement of `halley_ik`. The motion toward the result runs through
+the QP like a joint jog, so all rows still hold.
 
 ## Inputs and outputs
 
 | Topic | Type | Meaning |
 |---|---|---|
-| `~/eef_cmd` (sub) | `geometry_msgs/TwistStamped` | twist of the tool center in the axes of `header.frame_id`, the tip frame if empty. A `NaN` component frees that axis in the axes of `header.frame_id`, e.g. a `NaN` `angular.z` leaves rotation about its z axis free. All six `NaN` run the configuration optimization. A message with an infinite component is ignored |
+| `~/eef_cmd` (sub) | `geometry_msgs/TwistStamped` | tool center twist in the axes of `header.frame_id`, the tip frame if empty. A `NaN` component frees that axis, e.g. `NaN` `angular.z` frees rotation about z. All six `NaN` run the configuration optimization |
 | `~/joint_cmd` (sub) | `std_msgs/Float64MultiArray` | joint velocities in rad/s, one per arm joint. Takes precedence over the twist and hold mode |
 | `~/nullspace_cmd` (sub) | `std_msgs/Float64MultiArray` | joint velocity bias in rad/s applied in the task nullspace |
 | `~/goal_pose` (pub) | `geometry_msgs/PoseStamped` | tool center pose of the last command in `base_frame` |
@@ -125,20 +113,24 @@ QP like a joint jog, so the collision, torque and manipulability rows still hold
 | `~/solver_stats` (pub) | `…_msgs/SolverStatsAccumulated` | statistics over 1 s windows |
 | `~/collision_markers` (pub) | `visualization_msgs/MarkerArray` | filter capsules and witness lines of the active pairs at 25 Hz, with `collision.publish_markers` |
 
-A joint velocity or bias beyond the velocity limits is scaled down uniformly, so it keeps
-its direction. A twist goal moves at most 0.5 m and 0.5 rad per cycle, scaled the same way.
+Commands:
+- An `~/eef_cmd` with an infinite component and joint or nullspace commands with any
+  non-finite value, or of the wrong size, are ignored.
+- A joint velocity or bias beyond the velocity limits is scaled down uniformly, so it keeps
+  its direction. A twist goal moves at most 0.5 m and 0.5 rad per cycle, scaled the same way.
+- With `twist_limits` a fresh zero twist ramps down at the twist limits.
+- A twist older than `cmd_timeout` brakes the arm, even with `twist_limits`. Older joint and
+  nullspace commands count as zero. The age counts on the steady clock from receipt, so
+  `use_sim_time` does not affect it.
+- A cycle longer than two nominal periods, e.g. after a paused simulation, moves at most two
+  periods' worth.
 
-A twist older than `cmd_timeout` brakes the arm. Older joint and nullspace commands
-count as zero. The age counts on the steady clock from receipt, so the update time and
-`use_sim_time` do not affect it. Commands with a non-finite value are ignored. With `twist_limits` a fresh
-zero twist ramps down at the twist limits, a timed out one still brakes. A cycle longer
-than two nominal periods, e.g. after a paused simulation, moves at most two periods'
-worth.
-A missing joint position, from lock contention, keeps the last reading. After more than
-0.1 s of consecutive missing readings the update fails. Before the first
-full reading after activation the cycle is skipped without writing. A non-finite position
-or a non-finite command fails the update without writing, and the controller manager
-deactivates the controller.
+State:
+- A joint position missing due to lock contention keeps the last reading. After 0.1 s of
+  missing readings the update fails.
+- Until the first full reading after activation, cycles are skipped without writing.
+- A non-finite position or computed joint command fails the update without writing, and the
+  controller manager deactivates the controller.
 
 | Service | Type | Meaning |
 |---|---|---|
@@ -148,13 +140,12 @@ deactivates the controller.
 | `~/reset_tool_center` | `std_srvs/Empty` | tool center back to the tip frame |
 | `~/set_tool_offset` | `…_msgs/SetToolOffset` | set the tool center relative to the tip frame |
 
-In hold mode a 50 Hz timer outside the update thread looks up `hold_mode_world_frame`
-in `base_frame`. The update only reads the latest sample. Without a sample, or with one
-whose TF stamp is more than `cmd_timeout` old or ahead, the arm brakes, hold mode stays
-requested and the timer warns. A stamp of 0, from a chain of static transforms, never ages.
-The held target in `base_frame` moves at most at `hold_mode.max_linear_speed` and
-`hold_mode.max_angular_speed` per update, so an odometry jump does not jerk the arm, also
-after a gap in the transforms.
+In hold mode a 50 Hz timer outside the update thread looks up `hold_mode_world_frame` in
+`base_frame`, and the update reads only the latest sample. If there is no sample, or its
+stamp is more than `cmd_timeout` old or ahead, the arm brakes and hold mode stays requested.
+A stamp of 0, from static transforms, never ages. The held target moves at most at
+`hold_mode.max_linear_speed` and `hold_mode.max_angular_speed`, so an odometry jump or a gap
+in the transforms does not jerk the arm.
 
 ## Parameters
 
