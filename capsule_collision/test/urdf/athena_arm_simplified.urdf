@@ -1,4 +1,4 @@
-<?xml version="1.0"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <!-- Simplified Athena arm: the kinematic chain and joint limits of the Athena arm with self-made primitive
      geometry and rough inertias, so the tests need no robot description package -->
 <robot name="athena_arm_simplified">
@@ -10,7 +10,9 @@
     </inertial>
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0"/>
-      <geometry><cylinder length="0.07" radius="0.13"/></geometry>
+      <geometry>
+        <cylinder length="0.07" radius="0.13"/>
+      </geometry>
     </collision>
   </link>
   <joint name="arm_joint_1" type="continuous">
@@ -28,15 +30,21 @@
     </inertial>
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0.06"/>
-      <geometry><cylinder length="0.12" radius="0.12"/></geometry>
+      <geometry>
+        <cylinder length="0.12" radius="0.12"/>
+      </geometry>
     </collision>
     <collision>
       <origin rpy="0 0.608 0" xyz="-0.0975 0 0.188"/>
-      <geometry><box size="0.24 0.1 0.05"/></geometry>
+      <geometry>
+        <box size="0.24 0.1 0.05"/>
+      </geometry>
     </collision>
     <collision>
       <origin rpy="0 0 0" xyz="-0.195 0 0.256"/>
-      <geometry><box size="0.06 0.12 0.06"/></geometry>
+      <geometry>
+        <box size="0.06 0.12 0.06"/>
+      </geometry>
     </collision>
   </link>
   <joint name="arm_joint_2" type="revolute">
@@ -54,7 +62,9 @@
     </inertial>
     <collision>
       <origin rpy="0 0 0" xyz="0.015 0.08 0"/>
-      <geometry><box size="0.05 0.2 0.05"/></geometry>
+      <geometry>
+        <box size="0.05 0.2 0.05"/>
+      </geometry>
     </collision>
   </link>
   <joint name="arm_joint_3" type="continuous">
@@ -72,11 +82,15 @@
     </inertial>
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0.13"/>
-      <geometry><cylinder length="0.26" radius="0.03"/></geometry>
+      <geometry>
+        <cylinder length="0.26" radius="0.03"/>
+      </geometry>
     </collision>
     <collision>
       <origin rpy="0 0 0" xyz="-0.03 0 0.29"/>
-      <geometry><box size="0.1 0.08 0.08"/></geometry>
+      <geometry>
+        <box size="0.1 0.08 0.08"/>
+      </geometry>
     </collision>
   </link>
   <joint name="arm_joint_4" type="revolute">
@@ -94,7 +108,9 @@
     </inertial>
     <collision>
       <origin rpy="0 0 0" xyz="0 0.08 0"/>
-      <geometry><box size="0.05 0.2 0.05"/></geometry>
+      <geometry>
+        <box size="0.05 0.2 0.05"/>
+      </geometry>
     </collision>
   </link>
   <joint name="arm_joint_5" type="continuous">
@@ -112,11 +128,15 @@
     </inertial>
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0.13"/>
-      <geometry><cylinder length="0.26" radius="0.03"/></geometry>
+      <geometry>
+        <cylinder length="0.26" radius="0.03"/>
+      </geometry>
     </collision>
     <collision>
       <origin rpy="0 0 0" xyz="-0.028 0 0.285"/>
-      <geometry><box size="0.09 0.07 0.07"/></geometry>
+      <geometry>
+        <box size="0.09 0.07 0.07"/>
+      </geometry>
     </collision>
   </link>
   <joint name="arm_joint_6" type="revolute">
@@ -134,7 +154,9 @@
     </inertial>
     <collision>
       <origin rpy="0 0 0" xyz="0 0.06 0"/>
-      <geometry><box size="0.04 0.14 0.04"/></geometry>
+      <geometry>
+        <box size="0.04 0.14 0.04"/>
+      </geometry>
     </collision>
   </link>
   <joint name="arm_joint_7" type="continuous">
@@ -152,11 +174,15 @@
     </inertial>
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0.04"/>
-      <geometry><cylinder length="0.08" radius="0.03"/></geometry>
+      <geometry>
+        <cylinder length="0.08" radius="0.03"/>
+      </geometry>
     </collision>
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0.09"/>
-      <geometry><box size="0.05 0.05 0.02"/></geometry>
+      <geometry>
+        <box size="0.05 0.05 0.02"/>
+      </geometry>
     </collision>
   </link>
 </robot>

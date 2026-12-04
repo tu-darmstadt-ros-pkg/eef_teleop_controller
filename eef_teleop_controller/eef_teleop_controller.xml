@@ -1,8 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <library path="eef_teleop_controller_lib">
-  <class
-    name="eef_teleop_controller/EefTeleopController"
-    type="eef_teleop_controller::EefTeleopController"
-    base_class_type="controller_interface::ControllerInterface">
+  <class name="eef_teleop_controller/EefTeleopController" type="eef_teleop_controller::EefTeleopController" base_class_type="controller_interface::ControllerInterface">
     <description>
       Turns end-effector twist, joint velocity and hold commands into joint position commands
       with one QP per cycle.

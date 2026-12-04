@@ -12,52 +12,52 @@ namespace alloc_counter
 {
 inline thread_local bool counting = false;
 inline thread_local long count = 0;
-}  // namespace alloc_counter
+} // namespace alloc_counter
 
 extern "C" {
-void * __libc_malloc(std::size_t size);
-void * __libc_calloc(std::size_t n, std::size_t size);
-void * __libc_realloc(void * ptr, std::size_t size);
-void * __libc_memalign(std::size_t alignment, std::size_t size);
+void *__libc_malloc( std::size_t size );
+void *__libc_calloc( std::size_t n, std::size_t size );
+void *__libc_realloc( void *ptr, std::size_t size );
+void *__libc_memalign( std::size_t alignment, std::size_t size );
 
 inline void noteAllocation()
 {
-  if (alloc_counter::counting) {
+  if ( alloc_counter::counting ) {
     ++alloc_counter::count;
   }
 }
 
-void * malloc(std::size_t size)
+void *malloc( std::size_t size )
 {
   noteAllocation();
-  return __libc_malloc(size);
+  return __libc_malloc( size );
 }
-void * calloc(std::size_t n, std::size_t size)
+void *calloc( std::size_t n, std::size_t size )
 {
   noteAllocation();
-  return __libc_calloc(n, size);
+  return __libc_calloc( n, size );
 }
-void * realloc(void * ptr, std::size_t size)
+void *realloc( void *ptr, std::size_t size )
 {
   noteAllocation();
-  return __libc_realloc(ptr, size);
+  return __libc_realloc( ptr, size );
 }
-void * memalign(std::size_t alignment, std::size_t size)
+void *memalign( std::size_t alignment, std::size_t size )
 {
   noteAllocation();
-  return __libc_memalign(alignment, size);
+  return __libc_memalign( alignment, size );
 }
-void * aligned_alloc(std::size_t alignment, std::size_t size)
+void *aligned_alloc( std::size_t alignment, std::size_t size )
 {
   noteAllocation();
-  return __libc_memalign(alignment, size);
+  return __libc_memalign( alignment, size );
 }
-int posix_memalign(void ** ptr, std::size_t alignment, std::size_t size)
+int posix_memalign( void **ptr, std::size_t alignment, std::size_t size )
 {
   noteAllocation();
-  *ptr = __libc_memalign(alignment, size);
-  return *ptr ? 0 : 12;  // ENOMEM
+  *ptr = __libc_memalign( alignment, size );
+  return *ptr ? 0 : 12; // ENOMEM
 }
 }
 
-#endif  // ALLOC_COUNTER_HPP_
+#endif // ALLOC_COUNTER_HPP_
