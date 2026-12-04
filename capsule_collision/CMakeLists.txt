@@ -15,25 +15,26 @@ find_package(coal REQUIRED)
 find_package(tinyxml2 REQUIRED)
 
 # Library (SRDF/URDF parsing requires compilation)
-add_library(${PROJECT_NAME} SHARED
+add_library(
+  ${PROJECT_NAME}
+  SHARED
   src/capsule_model.cpp
   src/minimum_enclosing_capsule.cpp
   src/capsule_approximation.cpp
   src/fcl_collision_provider.cpp
 )
-target_include_directories(${PROJECT_NAME} PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>
+target_include_directories(
+  ${PROJECT_NAME}
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(${PROJECT_NAME} PUBLIC
-  Eigen3::Eigen
-  pinocchio::pinocchio
-  coal::coal
-  tinyxml2::tinyxml2
+target_link_libraries(
+  ${PROJECT_NAME}
+  PUBLIC Eigen3::Eigen pinocchio::pinocchio coal::coal tinyxml2::tinyxml2
 )
 
 # Install
-install(TARGETS ${PROJECT_NAME}
+install(
+  TARGETS ${PROJECT_NAME}
   EXPORT ${PROJECT_NAME}Targets
   LIBRARY DESTINATION lib
   ARCHIVE DESTINATION lib
@@ -70,7 +71,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_box_face_containment ${PROJECT_NAME})
 
   ament_add_gtest(test_capsule_benchmark test/test_capsule_benchmark.cpp
-    TIMEOUT 300)
+    TIMEOUT 300
+  )
   target_link_libraries(test_capsule_benchmark ${PROJECT_NAME})
 
   ament_add_gtest(test_capsule_tightness test/test_capsule_tightness.cpp)
@@ -80,7 +82,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_fcl_collision_provider ${PROJECT_NAME} halley_ik::halley_ik)
 
   ament_add_gtest(test_capsule_volume_benchmark test/test_capsule_volume_benchmark.cpp
-    TIMEOUT 300)
+    TIMEOUT 300
+  )
   target_link_libraries(test_capsule_volume_benchmark ${PROJECT_NAME})
 endif()
 

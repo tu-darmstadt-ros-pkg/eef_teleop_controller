@@ -17,8 +17,7 @@
 namespace eef_teleop_controller
 {
 
-struct StepperConfig
-{
+struct StepperConfig {
   /// Twist error tolerance of the configuration optimization
   double exit_tolerance = 1e-5;
   /// Step regularization, and the damping of the configuration optimization
@@ -66,8 +65,7 @@ struct StepperConfig
   double optimize_interpolation_speed = 0.5;
 };
 
-struct StepCommand
-{
+struct StepCommand {
   /// STOP brakes to rest at the brake point without a QP, unless a nullspace bias is set
   enum class Kind { STOP, TWIST, POSE, JOINT, OPTIMIZE };
   Kind kind = Kind::STOP;
@@ -79,7 +77,7 @@ struct StepCommand
   /// Tip goal of a POSE in the base frame
   Eigen::Isometry3d pose = Eigen::Isometry3d::Identity();
   /// Active task rows of the twist error, in the axes of mask_frame
-  std::array<bool, 6> task_mask = {true, true, true, true, true, true};
+  std::array<bool, 6> task_mask = { true, true, true, true, true, true };
   /// Axes of the task mask relative to the tip frame
   Eigen::Matrix3d mask_frame = Eigen::Matrix3d::Identity();
   /// Joint velocities of a JOINT in rad/s
@@ -88,92 +86,89 @@ struct StepCommand
   Eigen::VectorXd nullspace_velocity;
 };
 
-struct StepResult
-{
+struct StepResult {
   enum class Optimization { NONE, STARTED, NO_IMPROVEMENT, UNAVAILABLE, COMPLETE, CANCELLED };
 
-  bool solved = false;            ///< a step QP ran this cycle
-  double error_norm = 0.0;        ///< twist error norm at the seed, valid when solved
+  bool solved = false;     ///< a step QP ran this cycle
+  double error_norm = 0.0; ///< twist error norm at the seed, valid when solved
   double solve_time_us = 0.0;
-  double step_time_us = 0.0;      ///< the whole cycle
+  double step_time_us = 0.0; ///< the whole cycle
   /// Phases of the one-step QP in microseconds
-  double task_us = 0.0;           ///< kinematics, task, damping and nullspace terms
-  double collision_us = 0.0;      ///< distances and collision rows
-  double torque_us = 0.0;         ///< gravity, torque and manipulability rows
-  double qp_us = 0.0;             ///< ProxSuite, including the retry
-  bool fallback = false;          ///< no usable step, the window brake was used
+  double task_us = 0.0;      ///< kinematics, task, damping and nullspace terms
+  double collision_us = 0.0; ///< distances and collision rows
+  double torque_us = 0.0;    ///< gravity, torque and manipulability rows
+  double qp_us = 0.0;        ///< ProxSuite, including the retry
+  bool fallback = false;     ///< no usable step, the window brake was used
   /// Rows the one-step QP had to violate. The retry penalizes collision violation with the
   /// largest weight, then torque, then manipulability.
   enum RelaxedRows : uint8_t { COLLISION_ROWS = 1, LIMIT_ROWS = 2 };
   uint8_t relaxed_rows = 0;
   double manipulability = 0.0;
-  double goal_error_norm = 0.0;   ///< goal vs FK(command)
+  double goal_error_norm = 0.0; ///< goal vs FK(command)
   /// Collision pairs at the anchor the one-step QP checks, inside the activation distance plus,
   /// with acceleration limits, a bound on their stopping distance
   std::vector<capsule_collision::CollisionPairResult> collision_pairs;
   double min_collision_distance = std::numeric_limits<double>::infinity();
   Optimization optimization = Optimization::NONE;
-  halley_ik::RefinementResult refinement;  ///< valid for STARTED and NO_IMPROVEMENT
+  halley_ik::RefinementResult refinement; ///< valid for STARTED and NO_IMPROVEMENT
 };
 
 /// Motion of a frame that follows the twist (linear, angular) in its own axes for dt
-Eigen::Isometry3d twistStep(const Eigen::Vector3d & linear, const Eigen::Vector3d & angular,
-  double dt);
+Eigen::Isometry3d twistStep( const Eigen::Vector3d &linear, const Eigen::Vector3d &angular,
+                             double dt );
 
 /// One control cycle without ROS, so a closed loop simulation runs the controller's code
 class CycleStepper
 {
 public:
-  CycleStepper(const KinematicsBackend & backend, MotionLimiter limiter, StepperConfig config);
+  CycleStepper( const KinematicsBackend &backend, MotionLimiter limiter, StepperConfig config );
   ~CycleStepper();
 
   /// Start from rest at q
-  void reset(const Eigen::VectorXd & q);
+  void reset( const Eigen::VectorXd &q );
 
   /// One cycle. q_measured only matters when the command has to re-anchor.
   /// The result stays valid until the next call. Its buffers are reused, so a cycle of the
   /// one-step QP does not allocate.
-  const StepResult & step(const StepCommand & command, const Eigen::VectorXd & q_measured,
-    double dt);
+  const StepResult &step( const StepCommand &command, const Eigen::VectorXd &q_measured, double dt );
 
-  const Eigen::VectorXd & command() const { return q_cmd_; }
+  const Eigen::VectorXd &command() const { return q_cmd_; }
   /// Tip pose of the command
-  const Eigen::Isometry3d & goalPose() const { return ee_goal_; }
-  StepperConfig & config() { return cfg_; }
-  MotionLimiter & limiter() { return limiter_; }
+  const Eigen::Isometry3d &goalPose() const { return ee_goal_; }
+  StepperConfig &config() { return cfg_; }
+  MotionLimiter &limiter() { return limiter_; }
 
 private:
   struct Qp;
   /// Distance gradient of a collision pair, and the last different one
-  struct PairMemory
-  {
+  struct PairMemory {
     int pair_idx;
     capsule_collision::ChainRow last, other;
   };
 
   /// One-step QP toward `goal` (task) or toward the joint velocity of a JOINT command
-  void solveQpStep(const StepCommand & command, const Eigen::Isometry3d * goal, double dt,
-    StepResult & result);
+  void solveQpStep( const StepCommand &command, const Eigen::Isometry3d *goal, double dt,
+                    StepResult &result );
   /// v scaled uniformly so no joint exceeds its velocity limit, which keeps its direction
-  void boundToVelocityLimits(const Eigen::VectorXd & v, Eigen::VectorXd & bounded) const;
+  void boundToVelocityLimits( const Eigen::VectorXd &v, Eigen::VectorXd &bounded ) const;
   /// N = I - J^T (J J^T + mu I)^-1 J into N_
-  const Eigen::MatrixXd & nullspaceProjector(const Eigen::MatrixXd & J);
+  const Eigen::MatrixXd &nullspaceProjector( const Eigen::MatrixXd &J );
   /// Ramp the TWIST command toward its goal. T is the tip pose at the anchor and J_anchor_
   /// its Jacobian. linear and angular are in the tool center frame, like the command.
-  void shapeTwist(const StepCommand & command, const Eigen::Isometry3d & T, double dt,
-    Eigen::Vector3d & linear, Eigen::Vector3d & angular);
-  void optimize(double dt, StepResult & result);
+  void shapeTwist( const StepCommand &command, const Eigen::Isometry3d &T, double dt,
+                   Eigen::Vector3d &linear, Eigen::Vector3d &angular );
+  void optimize( double dt, StepResult &result );
 
-  const KinematicsBackend & backend_;
+  const KinematicsBackend &backend_;
   MotionLimiter limiter_;
   StepperConfig cfg_;
   int dof_;
   std::unique_ptr<Qp> qp_;
 
-  Eigen::VectorXd q_cmd_;     ///< last command
-  Eigen::VectorXd v_cmd_;     ///< velocity of the last command
-  Eigen::VectorXd anchor_;    ///< command at the start of this cycle
-  Eigen::VectorXd lo_, hi_;   ///< motion window of this cycle
+  Eigen::VectorXd q_cmd_;   ///< last command
+  Eigen::VectorXd v_cmd_;   ///< velocity of the last command
+  Eigen::VectorXd anchor_;  ///< command at the start of this cycle
+  Eigen::VectorXd lo_, hi_; ///< motion window of this cycle
   Eigen::VectorXd q_next_;
   Eigen::MatrixXd J_;
   Eigen::Isometry3d ee_goal_ = Eigen::Isometry3d::Identity();
@@ -202,11 +197,11 @@ private:
   Eigen::VectorXd brake_lower_;
 
   bool optimizing_ = false;
-  bool optimize_done_ = false;  ///< one attempt per optimization request
+  bool optimize_done_ = false; ///< one attempt per optimization request
   Eigen::VectorXd q_optimize_target_;
   StepCommand optimize_jog_;
 };
 
-}  // namespace eef_teleop_controller
+} // namespace eef_teleop_controller
 
-#endif  // EEF_TELEOP_CONTROLLER__CYCLE_STEPPER_HPP_
+#endif // EEF_TELEOP_CONTROLLER__CYCLE_STEPPER_HPP_
