@@ -2,12 +2,12 @@ eef_teleop_controller:
   arm_joints:
     type: string_array
     default_value: []
-    description: "Ordered list of arm joint names in the kinematic chain (base to tip)."
+    description: Ordered list of arm joint names in the kinematic chain (base to tip).
     read_only: true
 
   chained_controller:
     type: string
-    default_value: ""
+    default_value: ''
     description: >
       Downstream controller to chain into. Command interfaces become
       <chained_controller>/<joint>/position, otherwise <joint>/position.
@@ -15,16 +15,16 @@ eef_teleop_controller:
 
   base_frame:
     type: string
-    default_value: "base_link"
-    description: "Base frame of the kinematic chain (URDF link name)."
+    default_value: base_link
+    description: Base frame of the kinematic chain (URDF link name).
     read_only: true
     validation:
       not_empty<>: []
 
   tip_frame:
     type: string
-    default_value: "arm_end_link"
-    description: "Tip (end-effector) frame of the kinematic chain (URDF link name)."
+    default_value: arm_end_link
+    description: Tip (end-effector) frame of the kinematic chain (URDF link name).
     read_only: true
     validation:
       not_empty<>: []
@@ -93,7 +93,7 @@ eef_teleop_controller:
     exit_tolerance:
       type: double
       default_value: 1.0e-5
-      description: "IK convergence tolerance on the SE3 error norm of the configuration optimization."
+      description: IK convergence tolerance on the SE3 error norm of the configuration optimization.
       read_only: false
       validation:
         bounds<>: [1.0e-10, 1.0e-1]
@@ -101,7 +101,7 @@ eef_teleop_controller:
     lambda_squared:
       type: double
       default_value: 1.0e-6
-      description: "Step regularization, and the damping factor squared of the configuration optimization."
+      description: Step regularization, and the damping factor squared of the configuration optimization.
       read_only: false
       validation:
         bounds<>: [0.0, 1.0e-2]
@@ -120,7 +120,7 @@ eef_teleop_controller:
   collision:
     srdf_string:
       type: string
-      default_value: ""
+      default_value: ''
       description: >
         SRDF XML for self-collision. If empty, the robot_description_semantic
         parameter or topic is used.
@@ -156,7 +156,7 @@ eef_teleop_controller:
     activation_distance:
       type: double
       default_value: 0.1
-      description: "Pairs closer than this constrain the step (m)."
+      description: Pairs closer than this constrain the step (m).
       read_only: false
       validation:
         bounds<>: [0.0, 1.0]
@@ -182,7 +182,7 @@ eef_teleop_controller:
     max_pairs:
       type: int
       default_value: 32
-      description: "Closest pairs that enter the QP per cycle."
+      description: Closest pairs that enter the QP per cycle.
       read_only: true
       validation:
         bounds<>: [1, 256]
@@ -190,7 +190,7 @@ eef_teleop_controller:
     robot_descriptions_loading_timeout:
       type: double
       default_value: 5.0
-      description: "Seconds to wait for robot_description_semantic on its topic."
+      description: Seconds to wait for robot_description_semantic on its topic.
       read_only: true
 
   torque_limits:
@@ -230,7 +230,7 @@ eef_teleop_controller:
     approach_time:
       type: double
       default_value: 0.2
-      description: "Time constant of the manipulability damper in s."
+      description: Time constant of the manipulability damper in s.
       read_only: false
       validation:
         bounds<>: [0.01, 5.0]
@@ -239,7 +239,7 @@ eef_teleop_controller:
     max_fk_calls:
       type: int
       default_value: 100
-      description: "Maximum FK evaluations for configuration optimization."
+      description: Maximum FK evaluations for configuration optimization.
       read_only: false
       validation:
         bounds<>: [10, 500]
@@ -247,7 +247,7 @@ eef_teleop_controller:
     step_size:
       type: double
       default_value: 0.3
-      description: "Nullspace step size for optimization (rad)."
+      description: Nullspace step size for optimization (rad).
       read_only: false
       validation:
         bounds<>: [0.01, 1.0]
@@ -255,7 +255,7 @@ eef_teleop_controller:
     interpolation_speed:
       type: double
       default_value: 0.5
-      description: "Speed of the fastest joint toward the optimized configuration, as a fraction of its velocity limit."
+      description: Speed of the fastest joint toward the optimized configuration, as a fraction of its velocity limit.
       read_only: false
       validation:
         bounds<>: [0.05, 1.0]
@@ -312,8 +312,8 @@ eef_teleop_controller:
 
   hold_mode_world_frame:
     type: string
-    default_value: "odom"
-    description: "Frame in which ~/hold_mode keeps the tool pose fixed."
+    default_value: odom
+    description: Frame in which ~/hold_mode keeps the tool pose fixed.
     read_only: true
 
   hold_mode:
@@ -330,7 +330,7 @@ eef_teleop_controller:
     max_angular_speed:
       type: double
       default_value: 2.0
-      description: "Angular speed limit of the held target in base_frame in rad/s."
+      description: Angular speed limit of the held target in base_frame in rad/s.
       read_only: false
       validation:
         bounds<>: [0.01, 20.0]
@@ -338,5 +338,5 @@ eef_teleop_controller:
   publish_goal_pose:
     type: bool
     default_value: true
-    description: "Publish the tool center pose of the command on ~/goal_pose."
+    description: Publish the tool center pose of the command on ~/goal_pose.
     read_only: false
