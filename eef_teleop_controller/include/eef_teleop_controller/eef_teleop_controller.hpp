@@ -44,12 +44,11 @@ using SolverStatsAccMsg = eef_teleop_controller_msgs::msg::SolverStatsAccumulate
 using SetToolOffsetSrv = eef_teleop_controller_msgs::srv::SetToolOffset;
 using SteadyTime = std::chrono::steady_clock::time_point;
 
-struct Twist
-{
+struct Twist {
   Eigen::Vector3d linear = Eigen::Vector3d::Zero();
   Eigen::Vector3d angular = Eigen::Vector3d::Zero();
   /// False where the message has NaN, in the axes of `frame`
-  std::array<bool, 6> task_mask = {true, true, true, true, true, true};
+  std::array<bool, 6> task_mask = { true, true, true, true, true, true };
   /// Axes of the message frame in the tip frame, the mask acts in them
   Eigen::Matrix3d frame = Eigen::Matrix3d::Identity();
   /// Receive time, zero until the first message
@@ -57,15 +56,13 @@ struct Twist
 };
 
 /// Per-joint velocity command (joint jog or nullspace bias)
-struct JointVelocity
-{
+struct JointVelocity {
   Eigen::VectorXd velocity;
   SteadyTime stamp{};
 };
 
 /// Transform from hold_mode_world_frame into base_frame
-struct HoldSample
-{
+struct HoldSample {
   Eigen::Isometry3d base_from_world = Eigen::Isometry3d::Identity();
   /// TF stamp on the steady clock, zero until the first sample
   SteadyTime stamp{};
@@ -80,25 +77,25 @@ public:
   controller_interface::InterfaceConfiguration command_interface_configuration() const override;
   controller_interface::InterfaceConfiguration state_interface_configuration() const override;
   controller_interface::CallbackReturn on_init() override;
-  controller_interface::CallbackReturn on_configure(
-    const rclcpp_lifecycle::State & previous_state) override;
-  controller_interface::CallbackReturn on_activate(
-    const rclcpp_lifecycle::State & previous_state) override;
-  controller_interface::CallbackReturn on_deactivate(
-    const rclcpp_lifecycle::State & previous_state) override;
-  controller_interface::return_type update(
-    const rclcpp::Time & time, const rclcpp::Duration & period) override;
+  controller_interface::CallbackReturn
+  on_configure( const rclcpp_lifecycle::State &previous_state ) override;
+  controller_interface::CallbackReturn
+  on_activate( const rclcpp_lifecycle::State &previous_state ) override;
+  controller_interface::CallbackReturn
+  on_deactivate( const rclcpp_lifecycle::State &previous_state ) override;
+  controller_interface::return_type update( const rclcpp::Time &time,
+                                            const rclcpp::Duration &period ) override;
 
 private:
   /// Fills `command` in place, so its buffers keep their capacity
-  void buildCommand(SteadyTime now, double dt, StepCommand & command);
+  void buildCommand( SteadyTime now, double dt, StepCommand &command );
   /// False and nothing written if q is not finite
-  bool writeCommands(const Eigen::VectorXd & q);
+  bool writeCommands( const Eigen::VectorXd &q );
   /// Sizes the marker message at configure, so publishing only overwrites it
   void initCollisionMarkers();
-  void publishCollisionMarkers(const StepResult & result, const rclcpp::Time & time);
+  void publishCollisionMarkers( const StepResult &result, const rclcpp::Time &time );
   /// Queues the offset for the update thread, rejects poses that are not finite or not unit
-  void setToolOffset(const SetToolOffsetSrv::Request & request, SetToolOffsetSrv::Response & response);
+  void setToolOffset( const SetToolOffsetSrv::Request &request, SetToolOffsetSrv::Response &response );
 
   // Parameters mapped onto the non-ROS building blocks
   MotionLimiterConfig limiterConfig() const;
@@ -107,26 +104,26 @@ private:
   /// SRDF from collision.srdf_string, the robot_description_semantic parameter or its topic
   std::string loadSemanticDescription();
   /// Rejects a safety_distance at or above activation_distance, also when both change at once
-  rcl_interfaces::msg::SetParametersResult validateParameters(
-    const std::vector<rclcpp::Parameter> & parameters);
+  rcl_interfaces::msg::SetParametersResult
+  validateParameters( const std::vector<rclcpp::Parameter> &parameters );
   /// Torque limits from torque_limits.default_limit and torque_limits.<joint>, empty = off
   Eigen::VectorXd loadTorqueLimits();
   using JointVelocityBox = realtime_tools::RealtimeThreadSafeBox<JointVelocity>;
   /// Joint velocity from a ~/joint_cmd or ~/nullspace_cmd box into `velocity`, zero when stale.
   /// `copy` keeps the last value the box gave.
-  void freshVelocity(JointVelocityBox & box, JointVelocity & copy,
-    SteadyTime now, Eigen::VectorXd & velocity) const;
+  void freshVelocity( JointVelocityBox &box, JointVelocity &copy, SteadyTime now,
+                      Eigen::VectorXd &velocity ) const;
 
-  bool requestHold(bool enable, std::string & error);
+  bool requestHold( bool enable, std::string &error );
   /// Timer callback outside the update thread, the latest transform into hold_sample_
   void sampleHoldTransform();
   /// hold_target_ toward `goal`, at most at the hold_mode speeds over dt seconds
-  void moveHoldTarget(const Eigen::Isometry3d & goal, double dt);
+  void moveHoldTarget( const Eigen::Isometry3d &goal, double dt );
   /// Never received, or older than cmd_timeout
-  bool isStale(SteadyTime stamp, SteadyTime now) const
+  bool isStale( SteadyTime stamp, SteadyTime now ) const
   {
     return stamp == SteadyTime{} ||
-           now - stamp > std::chrono::duration<double>(params_.cmd_timeout);
+           now - stamp > std::chrono::duration<double>( params_.cmd_timeout );
   }
   /// With twist limits a fresh zero twist ramps down instead of braking per joint
   bool shapesTwist() const
@@ -159,7 +156,7 @@ private:
 
   // Hold mode. The service only requests, the update thread captures the pose once a fresh
   // transform arrives.
-  std::atomic<bool> hold_requested_{false};
+  std::atomic<bool> hold_requested_{ false };
   rclcpp::TimerBase::SharedPtr hold_timer_;
   realtime_tools::RealtimeThreadSafeBox<HoldSample> hold_sample_;
   HoldSample hold_sample_copy_;
@@ -169,13 +166,13 @@ private:
   /// Tip goal in base_frame
   Eigen::Isometry3d hold_target_ = Eigen::Isometry3d::Identity();
 
-  std::atomic<bool> reset_pose_{false};
+  std::atomic<bool> reset_pose_{ false };
 
   // Tool center relative to the tip. Services request changes, update applies them.
   Eigen::Isometry3d tool_offset_ = Eigen::Isometry3d::Identity();
   /// Empty once the update thread took the request
   realtime_tools::RealtimeThreadSafeBox<std::optional<Eigen::Isometry3d>> tool_offset_request_;
-  std::atomic<bool> move_tool_center_{false};
+  std::atomic<bool> move_tool_center_{ false };
 
   // Commands from the callbacks, and the copies the update thread took last
   realtime_tools::RealtimeThreadSafeBox<Twist> twist_box_;
@@ -193,12 +190,12 @@ private:
   std::vector<int> arm_position_state_, collision_position_state_;
   std::vector<int> arm_position_command_;
 
-  StepCommand command_;  ///< reused every cycle
+  StepCommand command_; ///< reused every cycle
 
   SolverStatusMsg solver_status_msg_;
 
   static constexpr double kStatsPublishIntervalS = 1.0;
-  StatsAccumulator stats_accumulator_{kStatsPublishIntervalS};
+  StatsAccumulator stats_accumulator_{ kStatsPublishIntervalS };
 
   rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr twist_sub_;
   rclcpp::Subscription<std_msgs::msg::Float64MultiArray>::SharedPtr joint_cmd_sub_;
@@ -229,4 +226,4 @@ private:
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 };
 
-}  // namespace eef_teleop_controller
+} // namespace eef_teleop_controller

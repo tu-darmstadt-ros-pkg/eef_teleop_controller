@@ -9,7 +9,8 @@
 
 #include <capsule_collision/capsule.hpp>
 
-namespace capsule_collision {
+namespace capsule_collision
+{
 
 /// Sphere sample of a geometry, the input of the enclosing capsule fit.
 struct WeightedSphere {
@@ -17,43 +18,42 @@ struct WeightedSphere {
   double radius;
 };
 
-namespace detail {
+namespace detail
+{
 
 /// Parameters of an enclosing capsule for a given axis direction.
 struct EnclosingParams {
   double radius;
-  double t_lo;    ///< axial coordinate of segment start (relative to centroid)
-  double t_hi;    ///< axial coordinate of segment end
+  double t_lo; ///< axial coordinate of segment start (relative to centroid)
+  double t_hi; ///< axial coordinate of segment end
   double volume;
 };
 
 /// Compute enclosing capsule parameters for a fixed axis direction d.
-EnclosingParams computeEnclosingParams(
-  const std::vector<WeightedSphere> & spheres,
-  const Eigen::Vector3d & centroid,
-  const Eigen::Vector3d & d);
+EnclosingParams computeEnclosingParams( const std::vector<WeightedSphere> &spheres,
+                                        const Eigen::Vector3d &centroid, const Eigen::Vector3d &d );
 
 /// Convert spherical coordinates to unit direction vector.
-Eigen::Vector3d sphericalToDirection(double theta, double phi);
+Eigen::Vector3d sphericalToDirection( double theta, double phi );
 
 /// Convert unit direction to spherical coordinates (theta, phi).
-std::pair<double, double> directionToSpherical(const Eigen::Vector3d & d);
+std::pair<double, double> directionToSpherical( const Eigen::Vector3d &d );
 
 /// Full PCA result: centroid, eigenvalues (ascending), and eigenvectors.
 struct PCAResult {
   Eigen::Vector3d centroid;
-  Eigen::Vector3d eigenvalues;   ///< ascending: (λ₃, λ₂, λ₁) where λ₁ ≥ λ₂ ≥ λ₃
-  Eigen::Matrix3d eigenvectors;  ///< columns match eigenvalues (col(2) = largest)
+  Eigen::Vector3d eigenvalues;  ///< ascending: (λ₃, λ₂, λ₁) where λ₁ ≥ λ₂ ≥ λ₃
+  Eigen::Matrix3d eigenvectors; ///< columns match eigenvalues (col(2) = largest)
 };
 
 /// Compute full PCA of weighted sphere centers.
-PCAResult computePCA(const std::vector<WeightedSphere> & spheres);
+PCAResult computePCA( const std::vector<WeightedSphere> &spheres );
 
 /// True if a fit with n_a capsules of total volume_a beats one with n_b capsules and volume_b.
 /// More capsules win unless they cost over 1.5x the volume. Fewer win below 0.7x.
-bool preferCapsuleFit(size_t n_a, double volume_a, size_t n_b, double volume_b);
+bool preferCapsuleFit( size_t n_a, double volume_a, size_t n_b, double volume_b );
 
-}  // namespace detail
+} // namespace detail
 
 /// Extract weighted spheres that represent a coal primitive for enclosing capsule fits.
 ///
@@ -70,28 +70,24 @@ bool preferCapsuleFit(size_t n_a, double volume_a, size_t n_b, double volume_b);
 ///
 /// Supported types: Sphere, Capsule, Cylinder, Box.
 /// Throws std::runtime_error for unsupported types.
-std::vector<WeightedSphere> extractWeightedSpheres(
-  const coal::CollisionGeometry & geometry,
-  double box_sample_spacing = 0.0);
+std::vector<WeightedSphere> extractWeightedSpheres( const coal::CollisionGeometry &geometry,
+                                                    double box_sample_spacing = 0.0 );
 
 /// Compute the minimum-volume enclosing capsule for a set of weighted spheres.
 ///
 /// Uses PCA initialization + multi-start Nelder-Mead optimization over axis
 /// direction on S².  For a fixed axis direction, the radius and endpoints are
 /// computed analytically using the Eberly hemispherical-cap trick.
-Capsule minimumEnclosingCapsule(
-  const std::vector<WeightedSphere> & spheres,
-  pinocchio::JointIndex parent_joint,
-  std::vector<std::string> source_link_names);
+Capsule minimumEnclosingCapsule( const std::vector<WeightedSphere> &spheres,
+                                 pinocchio::JointIndex parent_joint,
+                                 std::vector<std::string> source_link_names );
 
 /// Check containment of a weighted sphere inside a capsule.
 /// Returns the maximum violation distance (negative = fully enclosed).
-double sphereContainmentViolation(
-  const WeightedSphere & sphere,
-  const Capsule & capsule);
+double sphereContainmentViolation( const WeightedSphere &sphere, const Capsule &capsule );
 
 /// Compute the volume of a capsule.
-double capsuleVolume(const Capsule & cap);
+double capsuleVolume( const Capsule &cap );
 
 /// Options controlling how geometry groups are split into multiple capsules.
 struct SplitOptions {
@@ -121,13 +117,11 @@ struct MultiCapsuleResult {
 ///   cylinder's rim points) from dominating the splitting decision.
 ///   Example: {0, 28, 36} means spheres[0..27] are geometry 0, spheres[28..35]
 ///   are geometry 1, and spheres[36..end] are geometry 2.
-MultiCapsuleResult minimumEnclosingCapsules(
-  const std::vector<WeightedSphere> & spheres,
-  pinocchio::JointIndex parent_joint,
-  std::vector<std::string> source_link_names,
-  int max_capsules = 1,
-  const SplitOptions & options = {},
-  const std::vector<size_t> & geometry_boundaries = {});
+MultiCapsuleResult minimumEnclosingCapsules( const std::vector<WeightedSphere> &spheres,
+                                             pinocchio::JointIndex parent_joint,
+                                             std::vector<std::string> source_link_names,
+                                             int max_capsules = 1, const SplitOptions &options = {},
+                                             const std::vector<size_t> &geometry_boundaries = {} );
 
 /// Greedily merge capsules (with their underlying sphere groups) down to a budget.
 ///
@@ -140,9 +134,8 @@ MultiCapsuleResult minimumEnclosingCapsules(
 /// @param sphere_groups   Source spheres for each capsule (parallel to @p capsules)
 /// @param max_capsules    Target capsule count
 /// @return Merged capsules + sphere groups (size <= max_capsules)
-MultiCapsuleResult greedyMergeCapsules(
-  std::vector<Capsule> capsules,
-  std::vector<std::vector<WeightedSphere>> sphere_groups,
-  int max_capsules);
+MultiCapsuleResult greedyMergeCapsules( std::vector<Capsule> capsules,
+                                        std::vector<std::vector<WeightedSphere>> sphere_groups,
+                                        int max_capsules );
 
-}  // namespace capsule_collision
+} // namespace capsule_collision

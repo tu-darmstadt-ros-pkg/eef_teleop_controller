@@ -1,0 +1,5 @@
+repositories:
+  halley_ik:
+    type: git
+    url: https://github.com/tu-darmstadt-ros-pkg/halley_ik.git
+    version: d2a880429935de63bcd7957dc60e444e02b900b1
