@@ -9,6 +9,7 @@
 
 #include "halley_ik/core/twist_error.hpp"
 
+#include <lifecycle_msgs/msg/state.hpp>
 #include <tf2_eigen/tf2_eigen.hpp>
 
 #include <functional>
@@ -31,8 +32,6 @@ protected:
 
   std::shared_ptr<Controller> controller_;
 
-  std::vector<double> hw_cmd_values_;
-  std::vector<double> hw_state_values_;
   std::vector<std::shared_ptr<hardware_interface::CommandInterface>> cmd_ifaces_;
   std::vector<std::shared_ptr<hardware_interface::StateInterface>> state_ifaces_;
 
@@ -90,22 +89,15 @@ protected:
 
   void setupHardwareInterfaces()
   {
-    size_t n_joints = arm_joints_.size();
-    hw_cmd_values_.assign( n_joints, 0.0 );
-    hw_state_values_.assign( n_joints, 0.0 );
-
     cmd_ifaces_.clear();
     state_ifaces_.clear();
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-    for ( size_t i = 0; i < n_joints; ++i ) {
+    for ( const auto &joint : arm_joints_ ) {
       cmd_ifaces_.push_back( std::make_shared<hardware_interface::CommandInterface>(
-          arm_joints_[i], "position", &hw_cmd_values_[i] ) );
+          joint, "position", "double", "0.0" ) );
       state_ifaces_.push_back( std::make_shared<hardware_interface::StateInterface>(
-          arm_joints_[i], "position", &hw_state_values_[i] ) );
+          joint, "position", "double", "0.0" ) );
     }
-#pragma GCC diagnostic pop
 
     // The controller manager calls these to fill the interface index maps
     controller_->command_interface_configuration();
@@ -150,9 +142,18 @@ protected:
   void setAllJointStates( const Eigen::VectorXd &q )
   {
     for ( int i = 0; i < q.size() && i < static_cast<int>( arm_joints_.size() ); ++i ) {
-      hw_state_values_[static_cast<size_t>( i )] = q( i );
+      setHwState( static_cast<size_t>( i ), q( i ) );
     }
   }
+
+  void setHwState( size_t i, double value ) { EXPECT_TRUE( state_ifaces_[i]->set_value( value ) ); }
+
+  void setHwCommands( double value )
+  {
+    for ( auto &ci : cmd_ifaces_ ) { EXPECT_TRUE( ci->set_value( value ) ); }
+  }
+
+  double hwCommand( size_t i ) const { return cmd_ifaces_[i]->get_optional().value(); }
 
   Eigen::Isometry3d getFK( const Eigen::VectorXd &q )
   {
@@ -238,12 +239,12 @@ TEST_F( EefTeleopControllerTest, ZeroTwistHoldsPosition )
   callUpdate();
 
   Eigen::VectorXd cmd_before( 7 );
-  for ( int i = 0; i < 7; ++i ) { cmd_before( i ) = hw_cmd_values_[static_cast<size_t>( i )]; }
+  for ( int i = 0; i < 7; ++i ) { cmd_before( i ) = hwCommand( static_cast<size_t>( i ) ); }
 
   for ( int i = 0; i < 10; ++i ) { callUpdate(); }
 
   for ( int i = 0; i < 7; ++i ) {
-    EXPECT_NEAR( hw_cmd_values_[static_cast<size_t>( i )], cmd_before( i ), 1e-8 )
+    EXPECT_NEAR( hwCommand( static_cast<size_t>( i ) ), cmd_before( i ), 1e-8 )
         << "Joint " << i << " changed with zero twist";
   }
 }
@@ -952,12 +953,12 @@ TEST_F( EefTeleopControllerTest, NonFiniteJointStateIsNotCommanded )
   const Eigen::VectorXd q0 =
       ( Eigen::VectorXd( 7 ) << 0.0, 0.6, 0.0, -0.8, 0.0, 0.4, 0.0 ).finished();
   setAllJointStates( q0 );
-  hw_state_values_[2] = std::numeric_limits<double>::quiet_NaN();
-  hw_cmd_values_.assign( 7, 0.5 );
+  setHwState( 2, std::numeric_limits<double>::quiet_NaN() );
+  setHwCommands( 0.5 );
   activateController();
   EXPECT_EQ( callUpdate(), controller_interface::return_type::ERROR );
-  for ( const double value : hw_cmd_values_ ) {
-    EXPECT_EQ( value, 0.5 ) << "a command was written from a NaN state";
+  for ( size_t i = 0; i < 7; ++i ) {
+    EXPECT_EQ( hwCommand( i ), 0.5 ) << "a command was written from a NaN state";
   }
   EXPECT_TRUE( command().allFinite() ) << "the stepper took the NaN state";
 
@@ -974,13 +975,13 @@ TEST_F( EefTeleopControllerTest, LockedStateKeepsTheLastReading )
   const Eigen::VectorXd q0 =
       ( Eigen::VectorXd( 7 ) << 0.0, 0.6, 0.0, -0.8, 0.0, 0.4, 0.0 ).finished();
   setAllJointStates( q0 );
-  hw_cmd_values_.assign( 7, 0.5 );
+  setHwCommands( 0.5 );
   activateController();
   {
     // A held handle lock makes get_optional() return nullopt
     std::unique_lock<std::shared_mutex> lock( state_ifaces_[2]->handle_mutex_ );
     EXPECT_EQ( callUpdate(), controller_interface::return_type::OK );
-    EXPECT_EQ( hw_cmd_values_[2], 0.5 ) << "a command was written without a reading";
+    EXPECT_EQ( hwCommand( 2 ), 0.5 ) << "a command was written without a reading";
   }
   ASSERT_EQ( callUpdate(), controller_interface::return_type::OK );
   EXPECT_TRUE( command().isApprox( q0 ) ) << "the first full reading did not reset the command";
@@ -1020,12 +1021,12 @@ TEST_F( EefTeleopControllerTest, ReactivationDoesNotResetOnAStaleReading )
   // The arm moved while the controller was inactive
   q( 2 ) += 0.3;
   setAllJointStates( q );
-  hw_cmd_values_.assign( 7, 0.5 );
+  setHwCommands( 0.5 );
   activateController();
   {
     std::unique_lock<std::shared_mutex> lock( state_ifaces_[2]->handle_mutex_ );
     EXPECT_EQ( callUpdate(), controller_interface::return_type::OK );
-    EXPECT_EQ( hw_cmd_values_[2], 0.5 ) << "commanded the reading from before the deactivation";
+    EXPECT_EQ( hwCommand( 2 ), 0.5 ) << "commanded the reading from before the deactivation";
   }
   ASSERT_EQ( callUpdate(), controller_interface::return_type::OK );
   EXPECT_TRUE( command().isApprox( q ) ) << "reset on the reading from before the deactivation";
@@ -1037,11 +1038,11 @@ TEST_F( EefTeleopControllerTest, NonFiniteJointCommandIsNotWritten )
   configureController();
   setupHardwareInterfaces();
   activateController();
-  hw_cmd_values_.assign( 7, 0.5 );
+  setHwCommands( 0.5 );
   Eigen::VectorXd q = Eigen::VectorXd::Zero( 7 );
   q( 4 ) = std::numeric_limits<double>::infinity();
   EXPECT_FALSE( controller_->writeCommands( q ) );
-  for ( const double value : hw_cmd_values_ ) { EXPECT_EQ( value, 0.5 ); }
+  for ( size_t i = 0; i < 7; ++i ) { EXPECT_EQ( hwCommand( i ), 0.5 ); }
 }
 
 TEST_F( EefTeleopControllerTest, StalledCycleDoesNotMakeALargeStep )
