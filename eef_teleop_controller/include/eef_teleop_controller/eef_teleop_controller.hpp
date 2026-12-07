@@ -76,7 +76,7 @@ struct MarkerSample {
     double closeness; ///< 0 at the safety distance, 1 at the activation distance
   };
   bool show = false;
-  rclcpp::Time stamp;
+  rclcpp::Time stamp{ 0, 0, RCL_ROS_TIME };
   std::vector<Pair> pairs;
   std::vector<capsule_collision::FclCollisionProvider::WorldCapsule> capsules;
 };

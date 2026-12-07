@@ -10,8 +10,8 @@
 
 #include <controller_interface/controller_interface_params.hpp>
 #include <rclcpp/rclcpp.hpp>
-#include <tf2_ros/static_transform_broadcaster.h>
-#include <tf2_ros/transform_broadcaster.h>
+#include <tf2_ros/static_transform_broadcaster.hpp>
+#include <tf2_ros/transform_broadcaster.hpp>
 
 #define private public
 #include <eef_teleop_controller/eef_teleop_controller.hpp>
@@ -23,7 +23,7 @@
 TEST( TfListener, ReceivesTransformsWhenTheControllerNodeSpins )
 {
   auto publisher = std::make_shared<rclcpp::Node>( "tf_listener_test_publisher" );
-  tf2_ros::StaticTransformBroadcaster static_broadcaster( publisher );
+  tf2_ros::StaticTransformBroadcaster static_broadcaster( *publisher );
   geometry_msgs::msg::TransformStamped transform;
   transform.header.stamp = publisher->now();
   transform.header.frame_id = "tf_test_world";
@@ -59,7 +59,7 @@ TEST( TfListener, ReceivesTransformsWhenTheControllerNodeSpins )
   executor.add_node( controller->get_node()->get_node_base_interface() );
   executor.add_node( publisher );
   std::thread spinner( [&executor]() { executor.spin(); } );
-  tf2_ros::TransformBroadcaster broadcaster( publisher );
+  tf2_ros::TransformBroadcaster broadcaster( *publisher );
   bool latched = false, streamed = false;
   for ( int i = 0; i < 300 && !( latched && streamed ); ++i ) {
     transform.header.stamp = publisher->now();

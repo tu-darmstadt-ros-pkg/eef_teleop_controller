@@ -107,6 +107,7 @@ if(BUILD_TESTING)
   find_package(GTest CONFIG REQUIRED COMPONENTS GTest GMock)
   find_package(rtest REQUIRED)
   find_package(ament_index_cpp REQUIRED)
+  find_package(lifecycle_msgs REQUIRED)
 
   test_tools_add_doubles(
     eef_teleop_controller_lib
@@ -157,6 +158,7 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}::eef_teleop_controller_lib_test_doubles
     eef_teleop_controller_core
     ament_index_cpp::ament_index_cpp
+    ${lifecycle_msgs_TARGETS}
   )
 
   add_executable(benchmark_cycle test/benchmark_cycle.cpp)
