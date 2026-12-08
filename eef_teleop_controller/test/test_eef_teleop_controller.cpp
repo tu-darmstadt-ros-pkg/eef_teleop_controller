@@ -424,6 +424,30 @@ TEST_F( JointCommandTest, JointCommandJogsSingleJoints )
   EXPECT_LT( moved.cwiseAbs().maxCoeff(), 1e-6 );
 }
 
+TEST_F( JointCommandTest, VelocityOutputWritesTheVelocityOfEachStep )
+{
+  initController( { rclcpp::Parameter( "interface_type", std::string( "velocity" ) ) } );
+  configureController();
+  setupHardwareInterfaces();
+  activateController();
+  callUpdate();
+  for ( size_t i = 0; i < 7; ++i ) { EXPECT_EQ( hwCommand( i ), 0.0 ); }
+
+  Eigen::VectorXd jog = Eigen::VectorXd::Zero( 7 );
+  jog( 3 ) = 0.4;
+  for ( int cycle = 0; cycle < 10; ++cycle ) {
+    const Eigen::VectorXd q_before = command();
+    setJointCommand( "joint", jog );
+    callUpdate();
+    followCommand();
+    for ( int i = 0; i < 7; ++i ) {
+      EXPECT_NEAR( hwCommand( static_cast<size_t>( i ) ), ( command()( i ) - q_before( i ) ) / kDt,
+                   1e-9 );
+    }
+  }
+  EXPECT_NEAR( hwCommand( 3 ), 0.4, 1e-3 );
+}
+
 TEST_F( JointCommandTest, StaleJointCommandIsIgnored )
 {
   initController();
@@ -852,6 +876,17 @@ TEST_F( EefTeleopControllerTest, ChainedControllerPrefixesCommandInterfaces )
   const auto config = controller_->command_interface_configuration();
   ASSERT_EQ( config.names.size(), 7u );
   EXPECT_EQ( config.names[0], "safety/arm_joint_1/position" );
+}
+
+TEST_F( EefTeleopControllerTest, VelocityOutputClaimsVelocityInterfaces )
+{
+  initController( { rclcpp::Parameter( "chained_controller", std::string( "safety" ) ),
+                    rclcpp::Parameter( "interface_type", std::string( "velocity" ) ) } );
+  configureController();
+  const auto config = controller_->command_interface_configuration();
+  ASSERT_EQ( config.names.size(), 7u );
+  EXPECT_EQ( config.names[0], "safety/arm_joint_1/velocity" );
+  EXPECT_EQ( controller_->state_interface_configuration().names[0], "arm_joint_1/position" );
 }
 
 TEST_F( EefTeleopControllerTest, StateInterfaceConfiguration )

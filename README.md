@@ -1,7 +1,7 @@
 # eef_teleop_controller
 
 eef_teleop_controller is a `ros2_control` controller for end-effector teleoperation of robot
-arms. It turns a tool twist, joint velocities or a held pose into joint position commands
+arms. It turns a tool twist, joint velocities or a held pose into joint position or velocity commands
 and solves one QP per cycle, so every step respects the limits and keeps the arm clear of
 self-collisions.
 

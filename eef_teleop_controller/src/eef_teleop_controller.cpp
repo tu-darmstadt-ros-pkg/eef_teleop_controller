@@ -64,8 +64,8 @@ controller_interface::InterfaceConfiguration EefTeleopController::command_interf
 
   size_t index = 0;
   for ( const auto &joint_name : arm_joint_names_ ) {
-    config.names.push_back( prefix + joint_name + "/position" );
-    cmd_interface_map_[joint_name + "/position"] = index++;
+    config.names.push_back( prefix + joint_name + "/" + params_.interface_type );
+    cmd_interface_map_[joint_name] = index++;
   }
   return config;
 }
@@ -111,6 +111,7 @@ EefTeleopController::on_configure( const rclcpp_lifecycle::State & /*previous_st
 {
   try {
     params_ = param_listener_->get_params();
+    velocity_output_ = params_.interface_type == "velocity";
     auto logger = get_node()->get_logger();
 
     const std::string urdf_string = get_robot_description();
@@ -483,7 +484,7 @@ EefTeleopController::on_activate( const rclcpp_lifecycle::State & /*previous_sta
   };
   arm_position_state_ = indices( state_interface_map_, arm_joint_names_, "/position" );
   collision_position_state_ = indices( state_interface_map_, collision_joint_names_, "/position" );
-  arm_position_command_ = indices( cmd_interface_map_, arm_joint_names_, "/position" );
+  arm_command_ = indices( cmd_interface_map_, arm_joint_names_, "" );
   command_.joint_velocity = Eigen::VectorXd::Zero( dof_ );
   command_.nullspace_velocity = Eigen::VectorXd::Zero( dof_ );
 
@@ -600,7 +601,7 @@ controller_interface::return_type EefTeleopController::update( const rclcpp::Tim
                           r.relaxed_rows & StepResult::LIMIT_ROWS ? " torque/manipulability" : "" );
   }
 
-  if ( !writeCommands( stepper_->command() ) ) {
+  if ( !writeCommands( velocity_output_ ? stepper_->velocity() : stepper_->command() ) ) {
     return controller_interface::return_type::ERROR;
   }
 
@@ -776,16 +777,16 @@ void EefTeleopController::sampleHoldTransform()
   hold_sample_.set( sample );
 }
 
-bool EefTeleopController::writeCommands( const Eigen::VectorXd &q )
+bool EefTeleopController::writeCommands( const Eigen::VectorXd &values )
 {
-  if ( !q.allFinite() ) {
+  if ( !values.allFinite() ) {
     RCLCPP_ERROR( get_node()->get_logger(), "Joint command is not finite, not writing it" );
     return false;
   }
   for ( int i = 0; i < dof_; ++i ) {
-    const int index = arm_position_command_[static_cast<size_t>( i )];
+    const int index = arm_command_[static_cast<size_t>( i )];
     if ( index >= 0 ) {
-      (void)command_interfaces_[static_cast<size_t>( index )].set_value( q( i ) );
+      (void)command_interfaces_[static_cast<size_t>( index )].set_value( values( i ) );
     }
   }
   return true;

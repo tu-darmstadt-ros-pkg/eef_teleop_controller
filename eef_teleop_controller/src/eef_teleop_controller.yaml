@@ -10,8 +10,20 @@ eef_teleop_controller:
     default_value: ''
     description: >
       Downstream controller to chain into. Command interfaces become
-      <chained_controller>/<joint>/position, otherwise <joint>/position.
+      <chained_controller>/<joint>/<interface_type>, otherwise <joint>/<interface_type>.
     read_only: true
+
+  interface_type:
+    type: string
+    default_value: position
+    description: >
+      Command interface kind. 'position' writes the joint positions of each step, 'velocity'
+      writes the velocity of each step, for a downstream that integrates it. A cycle that
+      writes nothing leaves the previous velocity in the interface, so the downstream has to
+      stop on a velocity that is not refreshed.
+    read_only: true
+    validation:
+      one_of<>: [[position, velocity]]
 
   base_frame:
     type: string
