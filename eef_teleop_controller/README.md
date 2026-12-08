@@ -26,10 +26,11 @@ simulation can run it directly.
 5. command: the step, or the brake point clamp(q_cmd, lo, hi) if ProxQP fails
 ```
 
-With `interface_type: velocity` the controller writes the velocity of that step,
-`(q_next − q_cmd) / dt`, and the downstream integrates it. The cycle itself is the same, so
-`max_tracking_error` still bounds how far the integrated command may run from the measured
-state. A cycle that writes nothing leaves the last velocity in the interface, so the
+With `interface_type: velocity` the controller writes the velocity of that step plus a
+position feedback, `(q_next − q_cmd) / dt + k · (q_cmd − q_measured)`, clamped to the
+velocity limits, and the downstream integrates it. The downstream integrates open loop, so
+without the feedback any lag or sag would accumulate up to `max_tracking_error`, and the
+arm would not hold its command at rest. `k` is `position_feedback_gain`. A cycle that writes nothing leaves the last velocity in the interface, so the
 downstream has to stop on a velocity that is not refreshed, as the velocity mode of
 `safety_position_controller` does.
 
@@ -167,6 +168,7 @@ and [config/athena.yaml](config/athena.yaml) for an example.
 | `interface_type` | `position` | `position` or `velocity` command interfaces |
 | `cmd_timeout` | `0.25` | s, between 0.05 and 2 |
 | `max_tracking_error` | `0.2` | re-anchor threshold in rad |
+| `position_feedback_gain` | `5.0` | 1/s, velocity output only, pulls the joints to the command |
 | `velocity_limits` | `[]` | rad/s, empty uses the URDF |
 | `acceleration_limits_enabled`, `acceleration_limits` | `true`, `[]` | rad/s², required when enabled |
 | `acceleration_brake_safety_factor` | `0.9` | margin of the stopping distance before a position limit |

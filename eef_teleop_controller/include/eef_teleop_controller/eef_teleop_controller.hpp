@@ -206,6 +206,7 @@ private:
   std::vector<int> arm_position_state_, collision_position_state_;
   std::vector<int> arm_command_;
   bool velocity_output_ = false;
+  Eigen::VectorXd velocity_command_; ///< sized at configure, so update() does not allocate
 
   StepCommand command_; ///< reused every cycle
 

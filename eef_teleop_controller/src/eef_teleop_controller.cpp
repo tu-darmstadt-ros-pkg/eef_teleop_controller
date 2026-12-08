@@ -133,6 +133,7 @@ EefTeleopController::on_configure( const rclcpp_lifecycle::State & /*previous_st
     }
 
     velocity_limits_ = Eigen::VectorXd::Constant( dof_, M_PI );
+    velocity_command_ = Eigen::VectorXd::Zero( dof_ );
     urdf::Model urdf_model;
     if ( !urdf_model.initString( urdf_string ) ) {
       RCLCPP_ERROR( logger, "Failed to parse robot_description" );
@@ -601,7 +602,13 @@ controller_interface::return_type EefTeleopController::update( const rclcpp::Tim
                           r.relaxed_rows & StepResult::LIMIT_ROWS ? " torque/manipulability" : "" );
   }
 
-  if ( !writeCommands( velocity_output_ ? stepper_->velocity() : stepper_->command() ) ) {
+  if ( velocity_output_ ) {
+    // The hardware integrates open loop, so lag and sag would otherwise accumulate
+    velocity_command_ =
+        stepper_->velocity() + params_.position_feedback_gain * ( stepper_->anchor() - q_current_ );
+    velocity_command_ = velocity_command_.cwiseMax( -velocity_limits_ ).cwiseMin( velocity_limits_ );
+  }
+  if ( !writeCommands( velocity_output_ ? velocity_command_ : stepper_->command() ) ) {
     return controller_interface::return_type::ERROR;
   }
 

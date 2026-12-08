@@ -448,6 +448,39 @@ TEST_F( JointCommandTest, VelocityOutputWritesTheVelocityOfEachStep )
   EXPECT_NEAR( hwCommand( 3 ), 0.4, 1e-3 );
 }
 
+TEST_F( JointCommandTest, VelocityOutputPullsALaggingJointBackToItsCommand )
+{
+  initController( { rclcpp::Parameter( "interface_type", std::string( "velocity" ) ),
+                    rclcpp::Parameter( "position_feedback_gain", 5.0 ) } );
+  configureController();
+  setupHardwareInterfaces();
+  activateController();
+  callUpdate();
+
+  Eigen::VectorXd sagged = command();
+  sagged( 3 ) -= 0.05;
+  setAllJointStates( sagged );
+  callUpdate();
+  for ( size_t i = 0; i < 7; ++i ) { EXPECT_NEAR( hwCommand( i ), i == 3 ? 0.25 : 0.0, 1e-9 ); }
+}
+
+TEST_F( JointCommandTest, VelocityOutputFeedbackStaysWithinTheVelocityLimits )
+{
+  initController( { rclcpp::Parameter( "interface_type", std::string( "velocity" ) ),
+                    rclcpp::Parameter( "position_feedback_gain", 20.0 ),
+                    rclcpp::Parameter( "velocity_limits", std::vector<double>( 7, 1.0 ) ) } );
+  configureController();
+  setupHardwareInterfaces();
+  activateController();
+  callUpdate();
+
+  Eigen::VectorXd lagging = command();
+  lagging( 3 ) -= 0.15;
+  setAllJointStates( lagging );
+  callUpdate();
+  EXPECT_DOUBLE_EQ( hwCommand( 3 ), 1.0 );
+}
+
 TEST_F( JointCommandTest, StaleJointCommandIsIgnored )
 {
   initController();
