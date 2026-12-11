@@ -102,8 +102,8 @@ public:
 private:
   /// Fills `command` in place, so its buffers keep their capacity
   void buildCommand( SteadyTime now, double dt, StepCommand &command );
-  /// False and nothing written if q is not finite
-  bool writeCommands( const Eigen::VectorXd &q );
+  /// False and nothing written if values are not finite
+  bool writeCommands( const Eigen::VectorXd &values );
   /// Sizes the marker message at configure, so publishing only overwrites it
   void initCollisionMarkers();
   /// Hands this cycle's collision geometry to the marker timer without allocating
@@ -204,7 +204,9 @@ private:
   mutable std::map<std::string, size_t> state_interface_map_;
   // Interface index per joint, -1 when missing, resolved at activation so update() needs no strings
   std::vector<int> arm_position_state_, collision_position_state_;
-  std::vector<int> arm_position_command_;
+  std::vector<int> arm_command_;
+  bool velocity_output_ = false;
+  Eigen::VectorXd velocity_command_; ///< sized at configure, so update() does not allocate
 
   StepCommand command_; ///< reused every cycle
 

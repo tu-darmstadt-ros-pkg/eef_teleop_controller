@@ -133,6 +133,10 @@ public:
   const StepResult &step( const StepCommand &command, const Eigen::VectorXd &q_measured, double dt );
 
   const Eigen::VectorXd &command() const { return q_cmd_; }
+  /// Velocity of the last step toward command()
+  const Eigen::VectorXd &velocity() const { return v_cmd_; }
+  /// Command at the start of the last step, where the joints should be now
+  const Eigen::VectorXd &anchor() const { return anchor_; }
   /// Tip pose of the command
   const Eigen::Isometry3d &goalPose() const { return ee_goal_; }
   StepperConfig &config() { return cfg_; }

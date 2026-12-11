@@ -10,8 +10,32 @@ eef_teleop_controller:
     default_value: ''
     description: >
       Downstream controller to chain into. Command interfaces become
-      <chained_controller>/<joint>/position, otherwise <joint>/position.
+      <chained_controller>/<joint>/<interface_type>, otherwise <joint>/<interface_type>.
     read_only: true
+
+  interface_type:
+    type: string
+    default_value: position
+    description: >
+      Command interface kind. 'position' writes the joint positions of each step, 'velocity'
+      writes the velocity of each step, for a downstream that integrates it. A cycle that
+      writes nothing leaves the previous velocity in the interface, so the downstream has to
+      stop on a velocity that is not refreshed.
+    read_only: true
+    validation:
+      one_of<>: [[position, velocity]]
+
+  position_feedback_gain:
+    type: double
+    default_value: 5.0
+    description: >
+      1/s, only with interface_type 'velocity'. Adds gain * (command - measured position) to
+      the velocity of each step, so lag and sag of the integrating downstream do not
+      accumulate and the arm holds its command at rest. The sum is clamped to the velocity
+      limits.
+    read_only: false
+    validation:
+      bounds<>: [0.0, 25.0]
 
   base_frame:
     type: string
