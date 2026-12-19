@@ -14,6 +14,8 @@ inline thread_local bool counting = false;
 inline thread_local long count = 0;
 } // namespace alloc_counter
 
+// The sanitizer runtimes own malloc, there the counts stay zero
+#if !defined( __SANITIZE_ADDRESS__ ) && !defined( __SANITIZE_THREAD__ )
 extern "C" {
 void *__libc_malloc( std::size_t size );
 void *__libc_calloc( std::size_t n, std::size_t size );
@@ -59,5 +61,6 @@ int posix_memalign( void **ptr, std::size_t alignment, std::size_t size )
   return *ptr ? 0 : 12; // ENOMEM
 }
 }
+#endif
 
 #endif // ALLOC_COUNTER_HPP_
