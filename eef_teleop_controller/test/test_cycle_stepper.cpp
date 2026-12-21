@@ -821,7 +821,10 @@ TEST_F( CycleStepperTest, TwistBlockedByACollisionReversesAtOnce )
   constexpr double dt = test_helpers::kAthenaDt;
   StepCommand command;
   command.kind = StepCommand::Kind::TWIST;
-  auto tool = [&]() { return backend_.forwardKinematics( stepper.command() ).translation(); };
+  // A copy, the translation of the returned temporary dies with it
+  auto tool = [&]() -> Eigen::Vector3d {
+    return backend_.forwardKinematics( stepper.command() ).translation();
+  };
   auto step = [&]( const Eigen::Vector3d &base_velocity ) {
     command.linear =
         backend_.forwardKinematics( stepper.command() ).rotation().transpose() * base_velocity;
